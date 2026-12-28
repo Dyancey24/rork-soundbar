@@ -2,6 +2,13 @@ package com.rork.soundbar.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -164,32 +171,20 @@ fun AccountScreen(
                 }
             }
 
-            item("spotify") {
-                SpotifyCard(
-                    connectedName = spotifyConnectedName,
-                    isConnecting = isSpotifyConnecting,
-                    onConnect = onConnectSpotify,
-                    onDisconnect = onDisconnectSpotify
-                )
-            }
-
             item("profile") {
                 ProfileCard(profile = profile, onOpen = onOpenProfile)
             }
 
             item("rewards") {
-                RewardsCard(
+                FlipRewardsCard(
                     points = points,
                     genreBadges = genreBadges,
                     genreSongs = genreSongs,
                     eventBadges = eventBadges,
                     songsHeard = songsHeard,
-                    albumsCompleted = albumsCompleted
+                    albumsCompleted = albumsCompleted,
+                    onOpenLeaderboard = onOpenLeaderboard
                 )
-            }
-
-            item("badges") {
-                BadgeGrid(earned = genreBadges, songsByGenre = genreSongs)
             }
 
             if (eventBadges.contains(Rewards.FOUNDER_BADGE) || Rewards.isFounderWindowOpen()) {
@@ -198,16 +193,16 @@ fun AccountScreen(
                 }
             }
 
-            item("leaderboard") {
-                LeaderboardCard(onOpen = onOpenLeaderboard)
-            }
-
             item("settings-label") {
                 SectionTitle(concept.settingsTitle, modifier = Modifier.padding(top = 8.dp))
             }
 
             item("settings") {
                 SettingsCard(
+                    spotifyConnectedName = spotifyConnectedName,
+                    isSpotifyConnecting = isSpotifyConnecting,
+                    onConnectSpotify = onConnectSpotify,
+                    onDisconnectSpotify = onDisconnectSpotify,
                     isExplicitFiltered = isExplicitFiltered,
                     onSetExplicitFilter = onSetExplicitFilter,
                     isKitchenDark = isKitchenDark,
@@ -458,13 +453,9 @@ private fun DeleteAccountCard(
     }
 }
 
-/**
- * The Spotify desk: connection status and the way in or out. Connecting hands
- * the blend's queue to Spotify's own player, which needs a Premium account —
- * the heads-up shows before the consent screen opens.
- */
+/** Spotify's standing with the house, as one more row among the settings. */
 @Composable
-private fun SpotifyCard(
+private fun SpotifyRow(
     connectedName: String?,
     isConnecting: Boolean,
     onConnect: () -> Unit,
@@ -472,72 +463,30 @@ private fun SpotifyCard(
     modifier: Modifier = Modifier
 ) {
     val concept = LocalConcept.current
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = concept.spotifyAccountTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = connectedName?.let { concept.spotifyConnectedAs(it) }
+                    ?: if (isConnecting) concept.spotifyConnectingLabel else concept.spotifyNotConnectedLabel,
+                color = if (isConnecting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        TextButton(
+            onClick = if (connectedName == null) onConnect else onDisconnect,
+            modifier = Modifier.padding(start = 8.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = if (connectedName != null) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = Icons.Outlined.MusicNote,
-                        contentDescription = concept.spotifyAccountTitle,
-                        tint = if (connectedName != null) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(
-                    text = concept.spotifyAccountTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = connectedName?.let { concept.spotifyConnectedAs(it) }
-                        ?: if (isConnecting) concept.spotifyConnectingLabel else concept.spotifyNotConnectedLabel,
-                    color = if (isConnecting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-                Text(
-                    text = concept.spotifyAccountHint,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-            TextButton(
-                onClick = if (connectedName == null) onConnect else onDisconnect,
-                modifier = Modifier.padding(start = 8.dp)
-            ) {
-                Text(
-                    text = if (connectedName == null) {
-                        concept.spotifyConnectLabel
-                    } else {
-                        concept.spotifyDisconnectLabel
-                    },
-                    fontSize = 12.sp
-                )
-            }
+            Text(
+                text = if (connectedName == null) concept.spotifyConnectLabel else concept.spotifyDisconnectLabel,
+                fontSize = 12.sp
+            )
         }
     }
 }
@@ -588,6 +537,130 @@ private fun ProfileCard(profile: Profile, onOpen: () -> Unit, modifier: Modifier
     }
 }
 
+/**
+ * The rewards card, two-sided: the points ledger on the front, the genre
+ * badges and the leaderboard patch on the back. A tap turns it over.
+ */
+@Composable
+private fun FlipRewardsCard(
+    points: Long,
+    genreBadges: Set<String>,
+    genreSongs: Map<String, Int>,
+    eventBadges: Set<String>,
+    songsHeard: Int,
+    albumsCompleted: Int,
+    onOpenLeaderboard: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var flipped by rememberSaveable { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val angle by animateFloatAsState(
+        targetValue = if (flipped) 180f else 0f,
+        animationSpec = tween(durationMillis = 550),
+        label = "rewardsFlip"
+    )
+    val flip = {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        flipped = !flipped
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(tween(durationMillis = 350))
+            .graphicsLayer {
+                rotationY = angle
+                cameraDistance = 16f * density
+            }
+    ) {
+        if (angle <= 90f) {
+            RewardsCard(
+                points = points,
+                genreBadges = genreBadges,
+                genreSongs = genreSongs,
+                eventBadges = eventBadges,
+                songsHeard = songsHeard,
+                albumsCompleted = albumsCompleted,
+                onFlip = flip
+            )
+        } else {
+            // Turned back round so the far side doesn't read mirrored.
+            BadgeGrid(
+                earned = genreBadges,
+                songsByGenre = genreSongs,
+                onFlip = flip,
+                onOpenLeaderboard = onOpenLeaderboard,
+                modifier = Modifier.graphicsLayer { rotationY = 180f }
+            )
+        }
+    }
+}
+
+/** The quiet cue at the foot of each face that the card turns over. */
+@Composable
+private fun FlipHint(label: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 14.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Autorenew,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = label,
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 6.dp)
+        )
+    }
+}
+
+/** A stitched patch, the way through to the friends leaderboard. */
+@Composable
+private fun LeaderboardPatch(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val concept = LocalConcept.current
+    val accent = MaterialTheme.colorScheme.primary
+    val thread = MaterialTheme.colorScheme.onPrimary
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            onClick = onOpen,
+            shape = CircleShape,
+            color = accent,
+            shadowElevation = 4.dp,
+            modifier = Modifier.size(64.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
+                    drawCircle(
+                        color = thread,
+                        style = Stroke(
+                            width = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+                        )
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.EmojiEvents,
+                    contentDescription = concept.leaderboardTitle,
+                    tint = thread,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+        Text(
+            text = "Leaderboard",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+    }
+}
+
 /** The ledger: points earned, the badge multiplier in force, and how they accrue. */
 @Composable
 private fun RewardsCard(
@@ -597,6 +670,7 @@ private fun RewardsCard(
     eventBadges: Set<String>,
     songsHeard: Int,
     albumsCompleted: Int,
+    onFlip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val concept = LocalConcept.current
@@ -608,7 +682,7 @@ private fun RewardsCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.clickable(onClickLabel = "Show badges", onClick = onFlip).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -664,6 +738,7 @@ private fun RewardsCard(
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 10.dp)
             )
+            FlipHint("Tap to see your badges")
         }
     }
 }
@@ -697,29 +772,40 @@ private fun RewardRow(label: String, value: String, note: String, modifier: Modi
     }
 }
 
-/** Every genre in the house, one badge each; earned badges glow in their own liquid colour. */
+/** The card's back: every genre in the house, one badge each, beside the leaderboard patch. */
 @Composable
-private fun BadgeGrid(earned: Set<String>, songsByGenre: Map<String, Int>, modifier: Modifier = Modifier) {
+private fun BadgeGrid(
+    earned: Set<String>,
+    songsByGenre: Map<String, Int>,
+    onFlip: () -> Unit,
+    onOpenLeaderboard: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val concept = LocalConcept.current
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = concept.badgesTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "${earned.size} of ${GenreCatalog.all.size} badges · each badge climbs to ×10",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+        Column(modifier = Modifier.clickable(onClickLabel = "Show points", onClick = onFlip).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = concept.badgesTitle,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${earned.size} of ${GenreCatalog.all.size} badges · each badge climbs to ×10",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                LeaderboardPatch(onOpen = onOpenLeaderboard, modifier = Modifier.padding(start = 10.dp))
+            }
             GenreCatalog.all.chunked(4).forEachIndexed { rowIndex, row ->
                 Row(
                     modifier = Modifier
@@ -739,6 +825,7 @@ private fun BadgeGrid(earned: Set<String>, songsByGenre: Map<String, Int>, modif
                     repeat(4 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
             }
+            FlipHint("Tap to see your points")
         }
     }
 }
@@ -912,63 +999,13 @@ private fun FounderCard(isEarned: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** The doorway to the friends leaderboard. */
-@Composable
-private fun LeaderboardCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val concept = LocalConcept.current
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = Icons.Filled.EmojiEvents,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(
-                    text = concept.leaderboardTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = concept.leaderboardTagline,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-            Icon(
-                imageVector = Icons.Filled.ChevronRight,
-                contentDescription = concept.leaderboardTitle,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp)
-            )
-        }
-    }
-}
-
 /** The switches of the house: theme, streaming house, and nearby sharing. */
 @Composable
 private fun SettingsCard(
+    spotifyConnectedName: String?,
+    isSpotifyConnecting: Boolean,
+    onConnectSpotify: () -> Unit,
+    onDisconnectSpotify: () -> Unit,
     isExplicitFiltered: Boolean,
     onSetExplicitFilter: (Boolean) -> Unit,
     isKitchenDark: Boolean,
@@ -1055,6 +1092,13 @@ private fun SettingsCard(
                 label = concept.streamingLabel,
                 selected = selectedPlatform,
                 onSelect = onSelectPlatform
+            )
+            HairlineDivider()
+            SpotifyRow(
+                connectedName = spotifyConnectedName,
+                isConnecting = isSpotifyConnecting,
+                onConnect = onConnectSpotify,
+                onDisconnect = onDisconnectSpotify
             )
             HairlineDivider()
             Row(verticalAlignment = Alignment.CenterVertically) {
