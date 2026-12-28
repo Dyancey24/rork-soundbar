@@ -1,5 +1,6 @@
 package com.rork.soundbar.ui.theme
 
+import com.rork.soundbar.data.MembershipNotice
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
@@ -328,6 +329,9 @@ enum class Concept(val id: String) {
     val deleteDialogTitle: String
         get() = if (this == BAR) "Close your tab for good?" else "Delete your account for good?"
     val deleteDialogBody: String
+        get() = deleteDialogWarning +
+            " Deleting doesn't cancel a Google Play subscription — cancel that in Google Play."
+    private val deleteDialogWarning: String
         get() = if (this == BAR) {
             "This permanently deletes your account — points, badges, and everything on your shelf — " +
                 "and it cannot be undone or recovered. Your tab actually closes 48 hours from now; " +
@@ -388,10 +392,56 @@ enum class Concept(val id: String) {
     val guestSessionTitle: String get() = "Just visiting"
     val guestSessionBody: String
         get() = if (this == BAR) {
-            "While you browse without signing in, your settings, your profile and your House Rewards are held only for this visit — they aren't saved after you leave. Sign in to keep them."
+            "While you browse without signing in, your settings, your profile and your House Rewards are held only for this visit — they aren't saved after you leave. Sign in and this visit is saved to your account."
         } else {
-            "While you browse without signing in, your settings, your profile and your rewards are held only for this visit — they aren't saved after you leave. Sign in to keep them."
+            "While you browse without signing in, your settings, your profile and your rewards are held only for this visit — they aren't saved after you leave. Sign in and this visit is saved to your account."
         }
+
+    /** The Access membership: what it offers, where it's sold, and the limits it lifts. */
+    val membershipTitle: String get() = "Join with Access"
+    val membershipTagline: String
+        get() = if (this == BAR) "More room on the shelf" else "More room in the pantry"
+    val perkMixes: String get() = "Save up to 50 mixes"
+    val perkProfile: String get() = "A public profile"
+    val perkRename: String get() = "Rename your mixes"
+    val shelfLimitReason: String
+        get() = if (this == BAR) "Your shelf holds 20 mixes on Community." else "Your pantry holds 20 mixes on Community."
+    val shelfFullMessage: String
+        get() = if (this == BAR) {
+            "All 50 places on your shelf are taken. Remove one to save another."
+        } else {
+            "All 50 places in your pantry are taken. Remove one to save another."
+        }
+    val communityFreeLine: String get() = "Community stays free, always"
+    val accessActiveTitle: String get() = "You're an Access member"
+    val lifetimeActiveTitle: String get() = "You have Lifetime+"
+    val accessActiveBody: String get() = "Thanks for keeping the house open."
+    val manageLabel: String get() = "Manage or cancel in Google Play"
+    val restoreLabel: String get() = "Restore purchases"
+    val buyNeedsAccount: String
+        get() = "A free account comes first, so your membership follows you to any phone."
+    val createAccountLabel: String get() = "Create a free account"
+    val membershipRowLabel: String get() = "Membership"
+    val seeAccessLabel: String get() = "See Access"
+    val unlockLabel: String get() = "Unlock with Access"
+    val communityMember: String get() = "Community member"
+    val lockedProfileTitle: String get() = "Public profile"
+    val lockedProfileBody: String get() = "Open to Access members"
+    val boardAliasLine: String get() = "On the leaderboard you appear as"
+    fun capacityLine(count: Int, limit: Int): String = "$count of $limit mixes saved"
+    val houseExamplesTitle: String get() = "House examples · don't count"
+    val yourMixesTitle: String get() = "Your mixes"
+    val renameLabel: String get() = "Rename"
+    val renameTitle: String get() = "Name your mix"
+
+    fun membershipNotice(notice: MembershipNotice): String = when (notice) {
+        MembershipNotice.UNAVAILABLE -> "The plans can't be reached right now. Try again shortly."
+        MembershipNotice.FAILED -> "That didn't go through. Please try again."
+        MembershipNotice.PENDING -> "Payment is pending. Access opens once Google Play confirms it."
+        MembershipNotice.WELCOME -> "Welcome to Access."
+        MembershipNotice.RESTORED -> "Your membership is restored."
+        MembershipNotice.NOTHING_TO_RESTORE -> "No purchase found to restore."
+    }
 
     val settingsTitle: String get() = "Settings"
     val themeSettingLabel: String get() = if (this == BAR) "Bar or kitchen" else "Kitchen or bar"

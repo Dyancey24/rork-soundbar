@@ -12,6 +12,15 @@ import androidx.lifecycle.viewModelScope
 import com.rork.soundbar.data.AddFriendResult
 import com.rork.soundbar.data.AuthManager
 import com.rork.soundbar.data.AuthState
+import com.rork.soundbar.data.savedMixCount
+import com.rork.soundbar.data.mergeVisit
+import com.rork.soundbar.data.VisitSong
+import com.rork.soundbar.data.Plan
+import com.rork.soundbar.data.MembershipState
+import com.rork.soundbar.data.Membership
+import com.rork.soundbar.data.GuestVisit
+import com.rork.soundbar.data.COMMUNITY_MIX_LIMIT
+import com.rork.soundbar.data.ACCESS_MIX_LIMIT
 import com.rork.soundbar.data.Avatar
 import com.rork.soundbar.data.Blend
 import com.rork.soundbar.data.BlendBar
@@ -54,6 +63,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.TimeZone
@@ -133,7 +144,9 @@ data class SoundbarUiState(
     val profile: Profile = Profile(),
     /** The friends leaderboard, once this account has one in the cloud. */
     val leaderboard: LeaderboardData? = null,
-    val isLeaderboardLoading: Boolean = false
+    val isLeaderboardLoading: Boolean = false,
+    /** The Access membership; Community until it says otherwise. */
+    val membership: MembershipState = MembershipState()
 )
 
 /** How a cloud meeting ended, so a manual refresh can tell the reader what happened. */
@@ -198,9 +211,39 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     private var syncJob: Job? = null
     private var hasSynced = false
 
+    /**
+     * The account whose shelf this phone is holding. Until a sign-in's merge is
+     * done it differs from the signed-in id, and writes stay guest-safe.
+     */
+    @Volatile
+    private var mergedUserId: String? = null
+    private var visit = GuestVisit()
+    private var holdsVisit = false
+    private val cloudLock = Mutex()
+
+    private val isGuestSession: Boolean
+        get() {
+            val user = (auth.state.value as? AuthState.SignedIn)?.user
+            return user == null || user.id != mergedUserId
+        }
+
     init {
+        Membership.configure(application)
         val stored = restore()
         applyStored(stored)
+        val signedInId = (auth.state.value as? AuthState.SignedIn)?.user?.id
+        val held = repository.loadVisit()
+        if (held != null) {
+            // Back from the inbox: the visit carries on where it was left.
+            visit = held
+            holdsVisit = true
+            applyStored(mergeVisit(stored, stored, held, stored.blends))
+            trackedBaseline = stored
+        } else if (signedInId != null) {
+            // Already signed in when the app opened: this shelf is theirs.
+            if (repository.ownerId == null) repository.ownerId = signedInId
+            if (repository.ownerId == signedInId) mergedUserId = signedInId
+        }
         // The clean-filter offer only matters once the catalogue holds explicit tracks.
         _uiState.update { it.copy(hasExplicitContent = TrackLibrary.hasExplicit) }
         // Deal a board name once, on first run — the leaderboard always has
@@ -219,9 +262,37 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         // Whenever an account signs in, meet its shelf in the cloud and put
         // its fresh score on the friends board.
         syncScope.launch {
+            var wasSignedIn = auth.state.value is AuthState.SignedIn
+            var lastId: String? = null
             auth.state.collect { signed ->
                 if (signed is AuthState.SignedIn) {
-                    syncNow()
+                    wasSignedIn = true
+                    if (signed.user.id != lastId) {
+                        lastId = signed.user.id
+                        launch { Membership.signIn(signed.user.id) }
+                        syncNow()
+                    }
+                } else {
+                    if (wasSignedIn) {
+                        wasSignedIn = false
+                        lastId = null
+                        endMemberSession()
+                    }
+                    if (signed is AuthState.EmailConfirmationPending) {
+                        holdsVisit = true
+                        withContext(Dispatchers.Main) { persist() }
+                    }
+                }
+            }
+        }
+
+        // A change of tier changes what the board and the pass may show.
+        viewModelScope.launch {
+            Membership.state.collect { membership ->
+                val before = _uiState.value.membership
+                _uiState.update { it.copy(membership = membership) }
+                if (before.isKnown != membership.isKnown || before.isAccess != membership.isAccess) {
+                    exchange?.setSender(publicSenderName(), publicSenderAvatar())
                     pushLeaderboardScore()
                 }
             }
@@ -305,33 +376,109 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Meets the account's cloud shelf: an empty cloud takes what this device
-     * has, and otherwise the newest write wins. Local saves always keep their
-     * stamp, so a stale snapshot never erases newer work.
+     * Meets the account's cloud shelf. A guest's visit, or a shelf that last
+     * belonged to someone else, is merged so the account loses nothing; the
+     * same member's own shelf follows the newest write.
      */
     private fun syncNow() {
         syncScope.launch {
             meetCloud()
-            hasSynced = true
+            pushLeaderboardScore()
         }
     }
 
     /** The shared pull/merge/push core behind sign-in sync and manual refresh. */
-    private suspend fun meetCloud(): SyncResult {
-        val snapshot = cloudSync.pull() ?: return SyncResult.FAILED
-        val remote = snapshot.state
-        if (remote == null) {
-            cloudSync.push(repository.load())
-            return SyncResult.CURRENT
+    private suspend fun meetCloud(): SyncResult = cloudLock.withLock {
+        val userId = (auth.state.value as? AuthState.SignedIn)?.user?.id ?: return SyncResult.FAILED
+        val snapshot = cloudSync.pull()
+        // Signed out, or someone else signed in, while the cloud was answering.
+        if ((auth.state.value as? AuthState.SignedIn)?.user?.id != userId) return SyncResult.FAILED
+        val owner = repository.ownerId
+        val sameOwner = owner == userId
+        if (snapshot == null) {
+            if (sameOwner && captureVisit().isEmpty) {
+                finishMerge(userId)
+            } else {
+                // Keep the visit safe until the cloud can be reached.
+                holdsVisit = true
+                withContext(Dispatchers.Main) { persist() }
+            }
+            return SyncResult.FAILED
         }
-        return if (snapshot.updatedAt >= repository.load().updatedAt) {
-            repository.save(remote)
-            applyStored(remote)
+        return withContext(Dispatchers.Main) {
+            val remote = snapshot.state
+            val current = captureVisit()
+            val local = repository.load()
+            val result = if (mergedUserId != userId && (!current.isEmpty || !sameOwner)) {
+                val anotherAccount = owner != null && !sameOwner
+                val base = when {
+                    remote == null && anotherAccount -> seedShelf()
+                    remote == null -> local
+                    sameOwner && local.updatedAt > remote.updatedAt -> local
+                    else -> remote
+                }
+                // Another member's mixes stay theirs; only this visit's come along.
+                val adopted = _uiState.value.shelf.filter {
+                    it.id in current.savedMixIds || (owner == null && !it.id.startsWith("house-"))
+                }
+                val source = if (anotherAccount) ShelfState() else local
+                val merged = mergeVisit(base, source, current, adopted)
+                repository.save(merged)
+                applyStored(merged)
+                SyncResult.APPLIED
+            } else if (remote != null && remote.updatedAt >= local.updatedAt) {
+                repository.save(remote)
+                applyStored(remote)
+                SyncResult.APPLIED
+            } else {
+                SyncResult.CURRENT
+            }
+            finishMerge(userId)
             refreshSignature()
-            SyncResult.APPLIED
-        } else {
-            SyncResult.CURRENT
+            if (result != SyncResult.APPLIED || remote == null || repository.load() != remote) {
+                val latest = repository.load()
+                syncScope.launch { cloudSync.push(latest) }
+            }
+            result
         }
+    }
+
+    private fun finishMerge(userId: String) {
+        repository.ownerId = userId
+        repository.saveVisit(null)
+        visit = GuestVisit()
+        holdsVisit = false
+        mergedUserId = userId
+        hasSynced = true
+    }
+
+    private suspend fun endMemberSession() {
+        syncJob?.cancel()
+        profilePushJob?.cancel()
+        hasSynced = false
+        mergedUserId = null
+        visit = GuestVisit()
+        holdsVisit = false
+        repository.saveVisit(null)
+        _uiState.update { it.copy(leaderboard = null) }
+        Membership.signOut()
+    }
+
+    /** The visit so far: what was heard and saved, plus the settings changed from the stored ones. */
+    private fun captureVisit(): GuestVisit {
+        if (!isGuestSession) return GuestVisit()
+        val state = _uiState.value
+        val base = trackedBaseline ?: return visit
+        return visit.copy(
+            concept = state.concept.id.takeIf { it != base.concept },
+            platform = state.selectedPlatform.id.takeIf { it != base.platform },
+            isExplicitFiltered = state.isExplicitFiltered.takeIf { it != base.isExplicitFiltered },
+            isKitchenDark = state.isKitchenDark.takeIf { it != base.isKitchenDark },
+            sharingEnabled = sharingEnabled.takeIf { it != base.sharingEnabled },
+            username = state.profile.username.takeIf { it != base.profile.username },
+            avatar = state.profile.avatar.takeIf { it != base.profile.avatar },
+            anonymousPass = state.profile.anonymousPass.takeIf { it != base.profile.anonymousPass }
+        )
     }
 
     /**
@@ -344,7 +491,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(isSyncing = true) }
         syncScope.launch {
             val outcome = meetCloud()
-            hasSynced = true
+            Membership.refresh()
             _uiState.update { it.copy(isSyncing = false) }
             withContext(Dispatchers.Main) {
                 val concept = _uiState.value.concept
@@ -363,11 +510,16 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     /** Pulls the friends leaderboard, registering the account under its name first. */
     fun loadLeaderboard() {
         if (_uiState.value.isLeaderboardLoading) return
-        val name = boardName() ?: return
+        if (auth.state.value !is AuthState.SignedIn) return
         _uiState.update { it.copy(isLeaderboardLoading = true) }
         syncScope.launch {
-            val profile = leaderboardSync.ensureProfile(name, boardAvatar())
-            val data = if (profile != null) leaderboardSync.fetch() else null
+            // While the tier is still unanswered, read the board without renaming on it.
+            val name = boardName()
+            val data = if (name == null || leaderboardSync.ensureProfile(name, boardAvatar()) != null) {
+                leaderboardSync.fetch()
+            } else {
+                null
+            }
             _uiState.update { it.copy(leaderboard = data, isLeaderboardLoading = false) }
         }
     }
@@ -473,13 +625,19 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
      */
     private fun boardName(): String? {
         if (auth.state.value !is AuthState.SignedIn) return null
-        val profile = _uiState.value.profile
-        return profile.username.ifBlank { profile.boardAlias }.ifBlank { null }
+        val state = _uiState.value
+        if (!state.membership.isKnown) return null
+        val profile = state.profile
+        val chosen = if (state.membership.isAccess) profile.username else ""
+        return chosen.ifBlank { profile.boardAlias }.ifBlank { null }
     }
 
+    /** A public profile is an Access perk; a lapsed one stays private until they return. */
+    private fun publicProfile(): Profile? =
+        _uiState.value.takeIf { it.membership.isAccess }?.profile?.takeIf { it.isPublic }
+
     /** The mark the board shows — only when the profile is public. */
-    private fun boardAvatar(): Avatar? =
-        _uiState.value.profile.takeIf { it.isPublic }?.avatar
+    private fun boardAvatar(): Avatar? = publicProfile()?.avatar
 
     // endregion
 
@@ -509,7 +667,8 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
 
     /** Deals a fresh board name for a reader who hasn't chosen a username. */
     fun regenerateAlias() {
-        if (_uiState.value.profile.username.isNotBlank()) return
+        val state = _uiState.value
+        if (state.membership.isAccess && state.profile.username.isNotBlank()) return
         _uiState.update { it.copy(profile = it.profile.copy(boardAlias = randomAlias())) }
         persist()
         scheduleProfilePush()
@@ -521,13 +680,9 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
      * alone, exactly as a private reader's does.
      */
     private fun publicSenderName(): String? =
-        _uiState.value.profile
-            .takeIf { it.isPublic && !it.anonymousPass }
-            ?.username
-            ?.takeIf { it.isNotBlank() }
+        publicProfile()?.takeIf { !it.anonymousPass }?.username?.takeIf { it.isNotBlank() }
 
-    private fun publicSenderAvatar(): Avatar? =
-        _uiState.value.profile.takeIf { it.isPublic && !it.anonymousPass }?.avatar
+    private fun publicSenderAvatar(): Avatar? = publicProfile()?.takeIf { !it.anonymousPass }?.avatar
 
     private fun scheduleProfilePush() {
         if (auth.state.value !is AuthState.SignedIn) return
@@ -584,7 +739,13 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     private fun restore(): ShelfState {
         val stored = repository.load()
         if (stored.seeded) return stored
-        val seeded = ShelfState(
+        val seeded = seedShelf()
+        repository.save(seeded)
+        return seeded
+    }
+
+    /** The house examples and history a new shelf starts with. */
+    private fun seedShelf(): ShelfState = ShelfState(
             blends = BlendBar.classics(Concept.BAR) + BlendBar.tonight(Concept.BAR).drop(1),
             playCounts = mapOf(
                 "house-midnight-espresso" to 21,
@@ -604,9 +765,6 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
             mixDays = listOf(today()),
             seeded = true
         )
-        repository.save(seeded)
-        return seeded
-    }
 
     // region mixing
 
@@ -812,10 +970,23 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
 
     fun isOnShelf(id: String): Boolean = _uiState.value.shelf.any { it.id == id }
 
-    fun toggleShelf(blend: Blend) {
+    /** Saves or removes a mix. False means the shelf is full for this tier and nothing changed. */
+    fun toggleShelf(blend: Blend): Boolean {
+        val current = _uiState.value
+        val removing = current.shelf.any { it.id == blend.id }
+        val isAccess = current.membership.isAccess
+        val limit = if (isAccess) ACCESS_MIX_LIMIT else COMMUNITY_MIX_LIMIT
+        if (!removing && !blend.id.startsWith("house-") && savedMixCount(current.shelf) >= limit) {
+            if (isAccess) viewModelScope.launch { toast(current.concept.shelfFullMessage) }
+            return false
+        }
+        if (isGuestSession) {
+            visit = visit.copy(
+                savedMixIds = if (removing) visit.savedMixIds - blend.id else visit.savedMixIds + blend.id
+            )
+        }
         _uiState.update { state ->
-            val onShelf = state.shelf.any { it.id == blend.id }
-            if (onShelf) {
+            if (removing) {
                 state.copy(shelf = state.shelf.filterNot { it.id == blend.id })
             } else {
                 // Saving a guest recipe adopts it into the personal book; the
@@ -830,6 +1001,40 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         persist()
         recomputeStats()
         refreshSignature()
+        return true
+    }
+
+    /** Gives a saved mix a new name — an Access perk; house examples keep theirs. */
+    fun renameBlend(id: String, rawName: String) {
+        val name = rawName.trim().replace(Regex("\\s+"), " ").take(MAX_MIX_NAME)
+        if (name.isEmpty() || id.startsWith("house-") || !_uiState.value.membership.isAccess) return
+        fun rename(blend: Blend) = if (blend.id == id) blend.copy(name = name) else blend
+        _uiState.update { state ->
+            state.copy(
+                shelf = state.shelf.map(::rename),
+                servedBlends = state.servedBlends.map(::rename),
+                guests = state.guests.map { it.copy(blend = rename(it.blend)) },
+                signatureBlend = state.signatureBlend?.let(::rename)
+            )
+        }
+        persist()
+        exchange?.updateSignature(currentSignature())
+    }
+
+    fun openMembership() {
+        Membership.clearNotice()
+        viewModelScope.launch { Membership.refresh() }
+    }
+
+    fun purchase(activity: android.app.Activity, plan: Plan) {
+        viewModelScope.launch { Membership.purchase(activity, plan) }
+    }
+
+    fun restorePurchases() {
+        viewModelScope.launch {
+            Membership.restore()
+            Membership.state.value.notice?.let { toast(_uiState.value.concept.membershipNotice(it)) }
+        }
     }
 
     /** Stars or unstars a blend as the user's signature playlist. */
@@ -1352,13 +1557,23 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         }
 
         val multiplier = Rewards.multiplier(genreBadges, genreSongs, eventBadges)
-        var points = state.points + Rewards.payout(Rewards.SONG_POINTS, multiplier)
+        val songPoints = Rewards.payout(Rewards.SONG_POINTS, multiplier)
+        var albumPoints = 0L
+        var points = state.points + songPoints
         var completedAlbums = state.completedAlbums
         if (!completedAlbums.contains(blendId) &&
             blend.tracks.all { listenedTracks.contains(songKey(it)) }
         ) {
             completedAlbums = completedAlbums + blendId
-            points += Rewards.payout(Rewards.ALBUM_POINTS, multiplier)
+            albumPoints = Rewards.payout(Rewards.ALBUM_POINTS, multiplier)
+            points += albumPoints
+        }
+        if (isGuestSession) {
+            visit = visit.copy(
+                songs = visit.songs + (key to VisitSong(genreId, songPoints)),
+                albums = if (albumPoints > 0) visit.albums + (blendId to albumPoints) else visit.albums,
+                eventBadges = if (founderMinted) visit.eventBadges + Rewards.FOUNDER_BADGE else visit.eventBadges
+            )
         }
         _uiState.update {
             it.copy(
@@ -1436,7 +1651,13 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         // rewards live only in memory for this visit. What is written back
         // for those is the last saved shelf, so nothing guest-made is
         // tracked once the visit ends — and signing in never pushes it.
-        val base = trackedBaseline.takeIf { auth.state.value !is AuthState.SignedIn }
+        val base = trackedBaseline.takeIf { isGuestSession }
+        if (holdsVisit && base != null) {
+            val held = captureVisit()
+            val heldAt = held.heldAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+            visit = visit.copy(heldAt = heldAt)
+            repository.saveVisit(held.copy(heldAt = heldAt))
+        }
         val snapshot = ShelfState(
             blends = state.shelf,
             playCounts = state.playCounts,
@@ -1485,6 +1706,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         const val MAX_GUESTS = 60
         const val SYNC_DEBOUNCE_MILLIS = 3000L
         const val MAX_USERNAME = 24
+        const val MAX_MIX_NAME = 40
         const val PROFILE_PUSH_DEBOUNCE_MILLIS = 2000L
         const val SPOTIFY_PACKAGE = "com.spotify.music"
         const val SPOTIFY_STORE_URL = "https://play.google.com/store/apps/details?id=com.spotify.music"

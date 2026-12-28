@@ -17,9 +17,11 @@
 package com.rork.soundbar
 
 object Config {
-
+    const val EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY = ""
+    const val EXPO_PUBLIC_REVENUECAT_TEST_API_KEY = ""
 
     val allValues: Map<String, String> = mapOf(
-
+        "EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY" to EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY,
+        "EXPO_PUBLIC_REVENUECAT_TEST_API_KEY" to EXPO_PUBLIC_REVENUECAT_TEST_API_KEY,
     )
 }

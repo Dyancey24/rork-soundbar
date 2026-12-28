@@ -19,6 +19,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.ui.text.font.FontStyle
+import com.rork.soundbar.ui.components.RaisedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -65,6 +68,8 @@ fun ProfileScreen(
     onShuffleAlias: () -> Unit,
     onBack: () -> Unit,
     showGuestNote: Boolean = false,
+    isAccess: Boolean,
+    onUnlock: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
@@ -130,11 +135,23 @@ fun ProfileScreen(
                 }
             }
 
+            if (!isAccess) {
+                item("tier") {
+                    Text(
+                        text = concept.communityMember,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+            }
+
             item("identity") {
                 IdentityCard(
                     username = username,
                     avatar = avatar,
-                    boardAlias = profile.boardAlias,
+                    boardAlias = if (isAccess) profile.boardAlias else "",
                     onNameChange = { value ->
                         username = value
                         apply(nextName = value)
@@ -143,6 +160,12 @@ fun ProfileScreen(
                 )
             }
 
+            if (!isAccess) {
+                item("locked") { LockedProfileCard(onUnlock = onUnlock) }
+                if (profile.boardAlias.isNotBlank()) {
+                    item("alias") { AliasCard(profile.boardAlias, onShuffleAlias) }
+                }
+            } else {
             item("marks") {
                 MarksCard(
                     selected = avatar,
@@ -185,6 +208,8 @@ fun ProfileScreen(
                 }
             }
 
+            }
+
             item("footnote") {
                 Text(
                     text = concept.profileFootnote,
@@ -194,6 +219,60 @@ fun ProfileScreen(
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LockedProfileCard(onUnlock: () -> Unit) {
+    val concept = LocalConcept.current
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(modifier = Modifier.padding(start = 12.dp)) {
+                    Text(
+                        text = concept.lockedProfileTitle,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = concept.lockedProfileBody,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            RaisedButton(onClick = onUnlock, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Text(concept.unlockLabel, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AliasCard(alias: String, onShuffle: () -> Unit) {
+    val concept = LocalConcept.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(concept.boardAliasLine, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(alias, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        }
+        IconButton(onClick = onShuffle) {
+            Icon(
+                Icons.Outlined.Shuffle,
+                contentDescription = concept.profileAliasShuffle,
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }

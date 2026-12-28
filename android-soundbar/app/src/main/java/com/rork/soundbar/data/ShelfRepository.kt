@@ -28,8 +28,39 @@ class ShelfRepository(context: Context) {
         }
     }
 
+    /** The account this phone's shelf last belonged to. */
+    var ownerId: String?
+        get() = prefs.getString(KEY_OWNER, null)
+        set(value) {
+            prefs.edit().putString(KEY_OWNER, value).apply()
+        }
+
+    /** A held guest visit, dropped once it is a day old. */
+    fun loadVisit(): GuestVisit? {
+        val raw = prefs.getString(KEY_VISIT, null) ?: return null
+        val visit = try {
+            json.decodeFromString<GuestVisit>(raw)
+        } catch (error: Exception) {
+            null
+        }
+        if (visit == null || System.currentTimeMillis() - visit.heldAt > VISIT_HOLD_MILLIS) {
+            saveVisit(null)
+            return null
+        }
+        return visit
+    }
+
+    fun saveVisit(visit: GuestVisit?) {
+        prefs.edit().apply {
+            if (visit == null) remove(KEY_VISIT) else putString(KEY_VISIT, json.encodeToString(visit))
+        }.apply()
+    }
+
     private companion object {
         const val TAG = "ShelfRepository"
         const val KEY_STATE = "state_v1"
+        const val KEY_OWNER = "owner_id"
+        const val KEY_VISIT = "guest_visit"
+        const val VISIT_HOLD_MILLIS = 24L * 60 * 60 * 1000
     }
 }

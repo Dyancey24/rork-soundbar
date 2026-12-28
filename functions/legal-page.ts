@@ -18,7 +18,7 @@ const PATH_PRIVACY = "/privacy";
 const PATH_TERMS = "/terms";
 const PATH_DELETION = "/account-deletion";
 
-const EFFECTIVE_DATE = "November 4, 2026";
+const EFFECTIVE_DATE = "December 28, 2026";
 
 /** Document chrome: same espresso room, wider table, long-form reading. */
 function docShell(title: string, body: string, env: PageEnv): string {
@@ -105,6 +105,13 @@ function privacyPage(env: PageEnv): string {
       erases them.</li>
     </ul>
 
+    <h2>Purchases</h2>
+    <p>If you buy Access, Google Play takes the payment; we never see your card.
+    RevenueCat, our purchase service, receives your account's ID and your
+    purchase records so the membership can follow you between phones. Purchase
+    records may be kept by Google and RevenueCat after you delete your account,
+    as their own policies and the law require.</p>
+
     <h2>What we never do</h2>
     <ul>
       <li>No advertising, no ad networks, no trackers.</li>
@@ -167,6 +174,17 @@ function termsPage(env: PageEnv): string {
     queues music through your own Premium account — the house never plays
     anything on your behalf without your say-so. Soundbar is not affiliated
     with Spotify.</p>
+
+    <h2>Membership</h2>
+    <p>Community is free: up to 20 saved mixes and a house nickname on the
+    leaderboard. Access adds up to 50 saved mixes, a public profile and mix
+    renaming, at $4.99 a month, $49.99 a year, or $119.99 once for Lifetime+
+    (prices may differ by country; Google Play shows yours before you pay).
+    Monthly and yearly plans renew until you cancel them in Google Play;
+    cancelling keeps Access to the end of the period you paid for. There is no
+    free trial. Refunds follow Google Play's rules. If Access ends, nothing on
+    your shelf is deleted. Deleting your Soundbar account does not cancel a
+    Google Play subscription.</p>
 
     <h2>Points and badges</h2>
     <p>Points, badges, and multipliers are for bragging rights around the

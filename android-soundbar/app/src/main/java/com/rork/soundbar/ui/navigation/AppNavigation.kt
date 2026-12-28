@@ -101,6 +101,9 @@ import com.rork.soundbar.ui.screens.CookbookScreen
 import com.rork.soundbar.ui.screens.DishScreen
 import com.rork.soundbar.ui.screens.LeaderboardScreen
 import com.rork.soundbar.ui.screens.MenuScreen
+import com.rork.soundbar.ui.screens.MembershipScreen
+import com.rork.soundbar.data.savedMixCount
+import com.rork.soundbar.data.COMMUNITY_MIX_LIMIT
 import com.rork.soundbar.ui.screens.formatTimeLeft
 import com.rork.soundbar.ui.screens.rememberTickingNow
 import com.rork.soundbar.ui.screens.MixScreen
@@ -268,6 +271,7 @@ private fun AppShell(
         tabsFor(concept).firstOrNull { it.route == route }?.label
             ?: when (route) {
                 "signin" -> "Sign in"
+                "membership" -> "Membership"
                 "leaderboard" -> "Leaderboard"
                 "profile" -> "Profile"
                 DISH_ROUTE -> "Dish"
@@ -425,6 +429,10 @@ private fun AppShell(
                     onSetExplicitFilter = viewModel::setExplicitFiltered,
                     isSyncing = state.isSyncing,
                     onRefresh = viewModel::refreshFromCloud,
+                    isAccess = state.membership.isAccess,
+                    onOpenMembership = { navController.navigate("membership") },
+                    onRename = viewModel::renameBlend,
+                    onRemove = { viewModel.toggleShelf(it) },
                     contentPadding = padding
                 )
             }
@@ -484,6 +492,10 @@ private fun AppShell(
                     onDisconnectSpotify = viewModel::disconnectSpotify,
                     onOpenProfile = { navController.navigate("profile") },
                     onOpenLeaderboard = { navController.navigate("leaderboard") },
+                    membership = state.membership,
+                    mixCount = savedMixCount(state.shelf),
+                    onOpenMembership = { navController.navigate("membership") },
+                    onRestorePurchases = viewModel::restorePurchases,
                     contentPadding = padding
                 )
             }
@@ -510,6 +522,21 @@ private fun AppShell(
                     onShuffleAlias = viewModel::regenerateAlias,
                     onBack = { navController.popBackStack() },
                     showGuestNote = account == null,
+                    isAccess = state.membership.isAccess,
+                    onUnlock = { navController.navigate("membership") },
+                    contentPadding = padding
+                )
+            }
+            composable("membership") {
+                LaunchedEffect(Unit) { viewModel.openMembership() }
+                MembershipScreen(
+                    membership = state.membership,
+                    signedIn = account != null,
+                    atLimit = savedMixCount(state.shelf) >= COMMUNITY_MIX_LIMIT,
+                    onPurchase = viewModel::purchase,
+                    onRestore = viewModel::restorePurchases,
+                    onSignIn = { navController.navigate("signin") },
+                    onClose = { navController.popBackStack() },
                     contentPadding = padding
                 )
             }
@@ -543,7 +570,11 @@ private fun AppShell(
                         onBack = { navController.popBackStack() },
                         onPlayTrack = { index -> viewModel.playBlend(blend, index) },
                         onTogglePlay = viewModel::togglePlayPause,
-                        onToggleSave = { viewModel.toggleShelf(blend) },
+                        onToggleSave = {
+                            if (!viewModel.toggleShelf(blend) && !state.membership.isAccess) {
+                                navController.navigate("membership")
+                            }
+                        },
                         isQueueing = state.isPouring,
                         onQueueSpotify = { viewModel.pourToSpotify(blend) }
                     )

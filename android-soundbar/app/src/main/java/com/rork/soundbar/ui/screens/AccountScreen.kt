@@ -66,6 +66,9 @@ import androidx.compose.ui.unit.sp
 import com.rork.soundbar.data.Genre
 import com.rork.soundbar.data.GenreCatalog
 import com.rork.soundbar.data.LegalLinks
+import com.rork.soundbar.data.MembershipState
+import com.rork.soundbar.data.ACCESS_MIX_LIMIT
+import com.rork.soundbar.ui.theme.DisplaySerif
 import com.rork.soundbar.data.Profile
 import com.rork.soundbar.data.Rewards
 import com.rork.soundbar.data.StreamingPlatform
@@ -117,6 +120,10 @@ fun AccountScreen(
     onSetKitchenDark: (Boolean) -> Unit,
     onOpenProfile: () -> Unit,
     onOpenLeaderboard: () -> Unit,
+    membership: MembershipState,
+    mixCount: Int,
+    onOpenMembership: () -> Unit,
+    onRestorePurchases: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
@@ -151,6 +158,10 @@ fun AccountScreen(
                 }
             }
 
+            if (membership.isAccess) {
+                item("member-card") { MemberCard(membership = membership, mixCount = mixCount) }
+            }
+
             item("account") {
                 if (signedIn && accountName != null) {
                     AccountCard(
@@ -176,6 +187,13 @@ fun AccountScreen(
                 item("delete") {
                     DeleteAccountCard(onClick = { showDeleteDialog = true })
                 }
+            }
+
+            item("membership") {
+                MembershipRows(
+                    onOpen = onOpenMembership,
+                    onRestore = if (signedIn) onRestorePurchases else onSignIn
+                )
             }
 
             item("profile") {
@@ -262,6 +280,81 @@ fun AccountScreen(
                 }
             )
         }
+    }
+}
+
+/** The member's leather card: tier, year joined, room used, and the house seal. */
+@Composable
+private fun MemberCard(membership: MembershipState, mixCount: Int) {
+    val gold = Color(0xFFD4A853)
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xFF4A2A1C),
+        border = BorderStroke(1.dp, gold.copy(alpha = 0.6f)),
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (membership.isLifetime) "Lifetime+" else "Access",
+                    fontFamily = DisplaySerif,
+                    fontSize = 30.sp,
+                    color = gold
+                )
+                membership.memberSinceYear?.let {
+                    Text("Member since $it", fontSize = 13.sp, color = Color(0xFFF3E9DC))
+                }
+                Text(
+                    "$mixCount of $ACCESS_MIX_LIMIT mixes",
+                    fontSize = 13.sp,
+                    color = Color(0xFFCBB59D),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+            Surface(shape = CircleShape, color = Color(0xFF8E2F25), modifier = Modifier.size(56.dp)) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = if (membership.isLifetime) Icons.Filled.Star else Icons.Filled.Verified,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MembershipRows(onOpen: () -> Unit, onRestore: () -> Unit) {
+    val concept = LocalConcept.current
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        listOf(concept.membershipRowLabel to onOpen, concept.restoreLabel to onRestore)
+            .forEachIndexed { index, (label, action) ->
+                if (index > 0) HairlineDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = action).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        label,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
     }
 }
 

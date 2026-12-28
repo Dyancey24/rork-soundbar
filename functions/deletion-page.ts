@@ -112,6 +112,7 @@ function requestPage(env: PageEnv): string {
     "Close your account",
     `
     <p>Tell us the account's email and we'll send a link to prove it's yours. Deleting is permanent — your points, badges, and shelf go with it — and it happens 48 hours after you confirm, in case you change your mind.</p>
+    <p class="warn">Deleting does not cancel a Google Play subscription. Cancel it in Google Play first.</p>
     <form id="form">
       <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
       <button type="submit">Send the link</button>
@@ -173,7 +174,7 @@ function confirmPage(env: PageEnv): string {
         <button id="keep">Keep my account</button>
       </div>
       <div id="idle" class="hidden">
-        <p class="warn">This permanently deletes your account — your points, badges, and everything on your shelf — and it cannot be undone or recovered.</p>
+        <p class="warn">This permanently deletes your account — your points, badges, and everything on your shelf — and it cannot be undone or recovered. It does not cancel a Google Play subscription; cancel that in Google Play.</p>
         <p>Your tab actually closes 48 hours from now. Until then you can change your mind, here or in the app, and keep everything.</p>
         <button class="danger" id="delete">Delete my account</button>
         <button class="ghost" onclick="location.href = '/'">Never mind</button>

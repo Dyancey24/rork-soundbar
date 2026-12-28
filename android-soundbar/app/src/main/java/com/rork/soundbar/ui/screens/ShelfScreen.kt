@@ -27,6 +27,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.rork.soundbar.data.ACCESS_MIX_LIMIT
+import com.rork.soundbar.data.COMMUNITY_MIX_LIMIT
+import com.rork.soundbar.data.savedMixCount
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -99,6 +112,10 @@ fun ShelfScreen(
     onSetExplicitFilter: (Boolean) -> Unit,
     isSyncing: Boolean,
     onRefresh: () -> Unit,
+    isAccess: Boolean,
+    onOpenMembership: () -> Unit,
+    onRename: (String, String) -> Unit,
+    onRemove: (Blend) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
@@ -107,10 +124,11 @@ fun ShelfScreen(
     // their identity. The clean filter tucks explicit blends out of sight.
     val displayShelf = shelf.map { BlendBar.adapt(it, concept) }
         .filter { !isExplicitFiltered || !it.hasExplicit }
-    val regulars = displayShelf.sortedByDescending { playCounts[it.id] ?: 0 }
-        .filter { (playCounts[it.id] ?: 0) > 0 }
-        .take(SHELF_CAPACITY)
-    val rest = displayShelf.filterNot { blend -> regulars.any { it.id == blend.id } }
+    val (examples, own) = displayShelf.partition { it.id.startsWith("house-") }
+    val savedCount = savedMixCount(shelf)
+    val limit = if (isAccess) ACCESS_MIX_LIMIT else COMMUNITY_MIX_LIMIT
+    var renaming by remember { mutableStateOf<Blend?>(null) }
+    var draftName by remember { mutableStateOf("") }
     var expandedDetail by rememberSaveable { mutableStateOf<StatDetail?>(null) }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -168,37 +186,48 @@ fun ShelfScreen(
                 }
             }
 
+            item("capacity") {
+                CapacityCard(
+                    count = savedCount,
+                    limit = limit,
+                    onSeeAccess = if (isAccess) null else onOpenMembership
+                )
+            }
+
             if (displayShelf.isEmpty()) {
                 item("empty") { EmptyShelf(onStartMixing = onStartMixing) }
             }
 
-            if (regulars.isNotEmpty()) {
-                item("top-label") {
-                    SectionTitle(concept.topShelfTitle, modifier = Modifier.padding(top = 4.dp))
-                }
-                item("top-shelf") {
-                    ShelfRow(
-                        bottles = regulars,
-                        playCounts = playCounts,
-                        showPlays = true,
-                        onOpenBlend = onOpenBlend
+            if (own.isNotEmpty()) {
+                item("own-label") { SectionTitle(concept.yourMixesTitle) }
+                items(own, key = { "mix-row-${it.id}" }) { blend ->
+                    MixRow(
+                        blend = blend,
+                        plays = playCounts[blend.id] ?: 0,
+                        onOpen = { onOpenBlend(blend.id) },
+                        onRename = {
+                            if (isAccess) {
+                                draftName = blend.name
+                                renaming = blend
+                            } else {
+                                onOpenMembership()
+                            }
+                        },
+                        onRemove = { onRemove(blend) }
                     )
                 }
             }
 
-            if (rest.isNotEmpty()) {
-                item("rest-label") {
-                    SectionTitle(concept.restTitle, modifier = Modifier.padding(top = 4.dp))
-                }
-                rest.chunked(SHELF_CAPACITY).forEach { row ->
-                    item(key = "shelf-${row.first().id}") {
-                        ShelfRow(
-                            bottles = row,
-                            playCounts = playCounts,
-                            showPlays = false,
-                            onOpenBlend = onOpenBlend
-                        )
-                    }
+            if (examples.isNotEmpty()) {
+                item("examples-label") { SectionTitle(concept.houseExamplesTitle) }
+                items(examples, key = { "example-row-${it.id}" }) { blend ->
+                    MixRow(
+                        blend = blend,
+                        plays = playCounts[blend.id] ?: 0,
+                        onOpen = { onOpenBlend(blend.id) },
+                        onRename = null,
+                        onRemove = { onRemove(blend) }
+                    )
                 }
             }
 
@@ -214,6 +243,124 @@ fun ShelfScreen(
                 )
             }
         }
+        }
+    }
+
+    renaming?.let { blend ->
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text(concept.renameTitle) },
+            text = {
+                OutlinedTextField(value = draftName, onValueChange = { draftName = it.take(40) }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = draftName.isNotBlank(),
+                    onClick = {
+                        onRename(blend.id, draftName)
+                        renaming = null
+                    }
+                ) { Text(concept.renameLabel) }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+/** How full the shelf is for this tier. */
+@Composable
+private fun CapacityCard(count: Int, limit: Int, onSeeAccess: (() -> Unit)?) {
+    val concept = LocalConcept.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = concept.capacityLine(count, limit),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onSeeAccess != null) {
+                    TextButton(onClick = onSeeAccess) { Text(concept.seeAccessLabel) }
+                }
+            }
+            LinearProgressIndicator(
+                progress = { (count.toFloat() / limit).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+/** One saved mix, with its menu. A null [onRename] marks a house example. */
+@Composable
+private fun MixRow(
+    blend: Blend,
+    plays: Int,
+    onOpen: () -> Unit,
+    onRename: (() -> Unit)?,
+    onRemove: () -> Unit
+) {
+    val concept = LocalConcept.current
+    var menuOpen by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = blend.imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GenreCatalog.find(blend.baseGenreId).liquid)
+            )
+            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(
+                    text = blend.name,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = GenreCatalog.name(blend.baseGenreId) + if (plays > 0) " · $plays plays" else "",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "Options",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (onRename != null) {
+                        DropdownMenuItem(
+                            text = { Text(concept.renameLabel) },
+                            onClick = { menuOpen = false; onRename() }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(concept.removeLabel) },
+                        onClick = { menuOpen = false; onRemove() }
+                    )
+                }
+            }
         }
     }
 }
@@ -672,255 +819,6 @@ private fun lastSevenDayLetters(): List<String> {
             Calendar.THURSDAY -> "T"
             Calendar.FRIDAY -> "F"
             else -> "S"
-        }
-    }
-}
-
-/** Bottles standing bottom-aligned on a wooden plank, with shelf-talker labels below. */
-@Composable
-private fun ShelfRow(
-    bottles: List<Blend>,
-    playCounts: Map<String, Int>,
-    showPlays: Boolean,
-    onOpenBlend: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            bottles.forEach { blend ->
-                if (LocalConcept.current == Concept.KITCHEN) {
-                    DishTile(
-                        blend = blend,
-                        onClick = { onOpenBlend(blend.id) },
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    BottleTile(
-                        blend = blend,
-                        onClick = { onOpenBlend(blend.id) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            repeat(SHELF_CAPACITY - bottles.size) {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-        }
-        Plank()
-        Row(modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp)
-        ) {
-            bottles.forEach { blend ->
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = blend.name,
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (showPlays) {
-                        Text(
-                            text = "${playCounts[blend.id] ?: 0} plays",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                }
-            }
-            repeat(SHELF_CAPACITY - bottles.size) {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-/**
- * One saved blend as a decanter: glass neck and body, filled with the base
- * genre's liquid, capped in the theme accent, wearing a cream paper label.
- */
-@Composable
-private fun BottleTile(
-    blend: Blend,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val concept = LocalConcept.current
-    val liquid = GenreCatalog.find(blend.baseGenreId).liquid
-    val glass = MaterialTheme.colorScheme.surfaceContainerHigh
-    Surface(
-        onClick = onClick,
-        color = Color.Transparent,
-        modifier = modifier
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // Cap
-            Box(
-                modifier = Modifier
-                    .size(width = 16.dp, height = 9.dp)
-                    .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-            // Neck
-            Box(
-                modifier = Modifier
-                    .size(width = 13.dp, height = 13.dp)
-                    .background(glass)
-            )
-            // Body
-            Box(
-                modifier = Modifier
-                    .size(width = 56.dp, height = 96.dp)
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = 18.dp,
-                            topEnd = 18.dp,
-                            bottomStart = 10.dp,
-                            bottomEnd = 10.dp
-                        )
-                    )
-                    .background(glass)
-            ) {
-                // Liquid fill, leaving headspace under the shoulder.
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Spacer(modifier = Modifier.fillMaxWidth().height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(liquid.copy(alpha = 0.88f), liquid)
-                                )
-                            )
-                    )
-                }
-                // Glass highlight stripe
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 7.dp)
-                        .size(width = 4.dp, height = 62.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.22f))
-                )
-                // Paper label
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(width = 42.dp, height = 30.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(concept.bottleLabel),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 18.dp, height = 1.dp)
-                                .background(concept.bottleLabelInk.copy(alpha = 0.4f))
-                        )
-                        Text(
-                            text = GenreCatalog.name(blend.baseGenreId).uppercase(),
-                            fontSize = 7.sp,
-                            letterSpacing = 0.6.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = concept.bottleLabelInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp, start = 3.dp, end = 3.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * One saved blend as a plated dish under a glass cloche — the kitchen's take
- * on the bottle shelf. The food mound takes the base genre's colour.
- */
-@Composable
-private fun DishTile(
-    blend: Blend,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val liquid = GenreCatalog.find(blend.baseGenreId).liquid
-    val glass = MaterialTheme.colorScheme.surfaceContainerHigh
-    val domeShape = RoundedCornerShape(
-        topStart = 34.dp,
-        topEnd = 34.dp,
-        bottomStart = 4.dp,
-        bottomEnd = 4.dp
-    )
-    Surface(
-        onClick = onClick,
-        color = Color.Transparent,
-        modifier = modifier
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // Cloche knob
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            // Glass dome
-            Box(
-                modifier = Modifier
-                    .size(width = 64.dp, height = 44.dp)
-                    .clip(domeShape)
-                    .background(glass)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, domeShape)
-            ) {
-                // Food mound peeking out from under the dome
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 6.dp)
-                        .fillMaxWidth()
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                        .background(
-                            Brush.verticalGradient(listOf(liquid.copy(alpha = 0.9f), liquid))
-                        )
-                )
-                // Dome highlight
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 11.dp, top = 9.dp)
-                        .size(width = 4.dp, height = 20.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.3f))
-                )
-            }
-            // Plate and foot
-            Spacer(modifier = Modifier.height(3.dp))
-            Box(
-                modifier = Modifier
-                    .size(width = 78.dp, height = 9.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(glass)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
-            )
-            Box(
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(width = 46.dp, height = 3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            )
         }
     }
 }
