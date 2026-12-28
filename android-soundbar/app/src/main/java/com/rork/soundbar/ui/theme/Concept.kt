@@ -275,6 +275,25 @@ enum class Concept(val id: String) {
         }
     val emailVerifiedBadge: String get() = "Email verified"
 
+    /** The forgotten-key round trip: the small way back in when the password is lost. */
+    val forgotPasswordLabel: String get() = "Forgot your password?"
+    val resetEmailFirstHint: String get() = "Enter your email above first, then tap again."
+    val resetSentTitle: String get() = "Check your inbox"
+    fun resetSentBody(email: String): String =
+        if (this == BAR) {
+            "We sent a password-reset link to $email. Tap it and the bar hands you a fresh key."
+        } else {
+            "We sent a password-reset link to $email. Tap it and the kitchen hands you a fresh key."
+        }
+    val resetSentHint: String get() = "Open the link on this phone. Not seeing it? Check the spam drawer."
+    val backToSignInLabel: String get() = "Back to sign in"
+    val newPasswordTitle: String get() = "Set a new password"
+    val newPasswordBody: String get() = "Choose a new password for your account — at least 6 characters."
+    val newPasswordLabel: String get() = "New password"
+    val confirmPasswordLabel: String get() = "Confirm new password"
+    val saveNewPasswordLabel: String get() = "Save new password"
+    val resetPasswordsMismatch: String get() = "Those two passwords don't match."
+
     /** The last door: deleting the account, with 48 hours to change course. */
     val deleteAccountLabel: String
         get() = if (this == BAR) "Close your tab" else "Delete account"

@@ -176,6 +176,9 @@ fun AppNavigation() {
                 onEmailSubmit = { isSignUp, email, password ->
                     if (isSignUp) auth.signUpWithEmail(email, password) else auth.signInWithEmail(email, password)
                 },
+                onForgotPassword = auth::requestPasswordReset,
+                onNewPassword = auth::updatePassword,
+                onLeaveReset = auth::leavePasswordReset,
                 onRequestDeletion = auth::requestAccountDeletion,
                 onCancelDeletion = auth::cancelAccountDeletion,
                 onSignOut = auth::signOut
@@ -191,6 +194,9 @@ private fun AppShell(
     authState: AuthState,
     account: AuthUser?,
     onEmailSubmit: (isSignUp: Boolean, email: String, password: String) -> Unit,
+    onForgotPassword: (String) -> Unit,
+    onNewPassword: (String) -> Unit,
+    onLeaveReset: () -> Unit,
     onRequestDeletion: () -> Unit,
     onCancelDeletion: () -> Unit,
     onSignOut: () -> Unit
@@ -201,6 +207,14 @@ private fun AppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val onTab = tabsFor(concept).any { it.route == currentRoute }
+
+    // A password-reset link can land anywhere in the house — the new-password
+    // door is on the sign-in page, so bring the reader there.
+    LaunchedEffect(authState) {
+        if (authState is AuthState.PasswordRecovery && currentRoute != "signin") {
+            navController.navigate("signin")
+        }
+    }
 
     val playback = state.playback
     val playingBlend = playback?.let { viewModel.findBlend(it.blendId) }
@@ -340,6 +354,9 @@ private fun AppShell(
                 SignInScreen(
                     state = authState,
                     onEmailSubmit = onEmailSubmit,
+                    onForgotPassword = onForgotPassword,
+                    onNewPassword = onNewPassword,
+                    onLeaveReset = onLeaveReset,
                     onBack = { navController.popBackStack() }
                 )
             }

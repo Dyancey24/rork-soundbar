@@ -58,6 +58,13 @@ sealed interface AuthState {
     data class EmailConfirmationPending(val email: String) : AuthState
     /** The confirmation link came home — the address is verified; a sign-in finishes the visit. */
     data object EmailConfirmed : AuthState
+    /** The reset link is in the inbox; [email] is where it went. */
+    data class PasswordResetEmailSent(val email: String) : AuthState
+    /**
+     * The reset link came home holding a session: a new password, set while
+     * it lasts, finishes the visit. [error] is the last attempt's word.
+     */
+    data class PasswordRecovery(val email: String?, val error: String? = null, val isSaving: Boolean = false) : AuthState
     data class Failed(val message: String) : AuthState
     data class SignedIn(val user: AuthUser) : AuthState
 }
@@ -151,6 +158,106 @@ class AuthManager private constructor(context: Context) {
         }
     }
 
+    /**
+     * Sends the password-reset email. The link it carries returns through
+     * the app's deep link holding a short-lived session, which
+     * [updatePassword] spends on the new password — the same round trip the
+     * confirmation link makes, with a PKCE verifier kept for either arrival.
+     */
+    fun requestPasswordReset(email: String) {
+        if (_state.value is AuthState.InProgress) return
+        val trimmed = email.trim()
+        val verifier = newToken()
+        prefs.edit()
+            .putString(KEY_RECOVERY_VERIFIER, verifier)
+            .putString(KEY_RECOVERY_EMAIL, trimmed)
+            .apply()
+        _state.value = AuthState.InProgress(provider = null)
+        scope.launch {
+            try {
+                val body = buildJsonObject {
+                    put("email", trimmed)
+                    put("redirect_to", callbackUrl())
+                    put("code_challenge", challengeFor(verifier))
+                    put("code_challenge_method", "s256")
+                }.toString()
+                val response = http.post("${AuthConfig.SUPABASE_URL}/auth/v1/recover") {
+                    apiKeyHeaders()
+                    contentType(ContentType.Application.Json)
+                    setBody(body)
+                }
+                if (!response.status.isSuccess()) {
+                    val payload = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+                    prefs.edit().remove(KEY_RECOVERY_VERIFIER).remove(KEY_RECOVERY_EMAIL).apply()
+                    _state.value = AuthState.Failed(resetRequestError(payload))
+                    return@launch
+                }
+                _state.value = AuthState.PasswordResetEmailSent(trimmed)
+            } catch (error: Exception) {
+                Log.w(TAG, "Password reset request failed: ${error.message}", error)
+                prefs.edit().remove(KEY_RECOVERY_VERIFIER).remove(KEY_RECOVERY_EMAIL).apply()
+                _state.value = AuthState.Failed("Couldn't reach the door — check your connection and try again.")
+            }
+        }
+    }
+
+    /**
+     * Spends the reset link's session on the new password, then signs in
+     * with the same tokens — the reader lands in the app they were locked
+     * out of, no second sign-in needed.
+     */
+    fun updatePassword(newPassword: String) {
+        val recovery = _state.value as? AuthState.PasswordRecovery ?: return
+        if (recovery.isSaving) return
+        val token = prefs.getString(KEY_ACCESS_TOKEN, null)?.takeIf { it.isNotBlank() }
+        if (token == null) {
+            _state.value = recovery.copy(error = "That reset link has expired — request a fresh one from the sign-in door.")
+            return
+        }
+        _state.value = recovery.copy(isSaving = true, error = null)
+        scope.launch {
+            try {
+                val body = buildJsonObject {
+                    put("password", newPassword)
+                }.toString()
+                val response = http.put("${AuthConfig.SUPABASE_URL}/auth/v1/user") {
+                    apiKeyHeaders()
+                    header("Authorization", "Bearer $token")
+                    contentType(ContentType.Application.Json)
+                    setBody(body)
+                }
+                val payload = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+                if (!response.status.isSuccess()) {
+                    _state.value = recovery.copy(error = updatePasswordError(payload))
+                    return@launch
+                }
+                prefs.edit().remove(KEY_RECOVERY_VERIFIER).remove(KEY_RECOVERY_EMAIL).apply()
+                signInFromSession(buildJsonObject {
+                    put("access_token", token)
+                    put("refresh_token", prefs.getString(KEY_REFRESH_TOKEN, null) ?: "")
+                    put("user", payload)
+                })
+            } catch (error: Exception) {
+                Log.w(TAG, "Password update failed: ${error.message}", error)
+                _state.value = recovery.copy(error = "Couldn't reach the door — check your connection and try again.")
+            }
+        }
+    }
+
+    /** Leaves the reset round trip — back to the sign-in door, tokens spent or not. */
+    fun leavePasswordReset() {
+        if (_state.value is AuthState.PasswordRecovery) {
+            prefs.edit()
+                .remove(KEY_ACCESS_TOKEN)
+                .remove(KEY_REFRESH_TOKEN)
+                .apply()
+        }
+        prefs.edit().remove(KEY_RECOVERY_VERIFIER).remove(KEY_RECOVERY_EMAIL).apply()
+        pendingProvider = null
+        pendingVerifier = null
+        _state.value = AuthState.SignedOut
+    }
+
     /** Signs an existing email account in. */
     fun signInWithEmail(email: String, password: String) {
         if (_state.value is AuthState.InProgress) return
@@ -224,12 +331,19 @@ class AuthManager private constructor(context: Context) {
             pendingProvider = null
             pendingVerifier = null
             _state.value = AuthState.InProgress(provider = null)
-            scope.launch { exchangeEmailSession(access, refresh) }
+            if (params["type"] == "recovery") {
+                // A reset link spends its session on a new password first.
+                scope.launch { beginRecovery(access, refresh) }
+            } else {
+                scope.launch { exchangeEmailSession(access, refresh) }
+            }
             return
         }
 
         val code = params["code"] ?: return
-        val verifier = pendingVerifier
+        val isRecovery = params["type"] == "recovery" ||
+            prefs.getString(KEY_RECOVERY_VERIFIER, null) != null
+        val verifier = pendingVerifier ?: prefs.getString(KEY_RECOVERY_VERIFIER, null)
         if (verifier == null) {
             // A confirmation code without a handshake: the address is verified,
             // but the session must come from a proper sign-in.
@@ -253,7 +367,21 @@ class AuthManager private constructor(context: Context) {
                     _state.value = AuthState.Failed("Sign-in couldn't be completed. Please try again.")
                     return@launch
                 }
-                signInFromSession(payload)
+                if (isRecovery) {
+                    // The reset link's session waits in the store while a new
+                    // password is chosen — it signs in only once that is saved.
+                    prefs.edit()
+                        .putString(KEY_ACCESS_TOKEN, payload.str("access_token") ?: "")
+                        .putString(KEY_REFRESH_TOKEN, payload.str("refresh_token"))
+                        .remove(KEY_RECOVERY_VERIFIER)
+                        .apply()
+                    _state.value = AuthState.PasswordRecovery(
+                        email = (payload["user"] as? JsonObject)?.str("email")
+                            ?: prefs.getString(KEY_RECOVERY_EMAIL, null)
+                    )
+                } else {
+                    signInFromSession(payload)
+                }
             } catch (error: Exception) {
                 Log.w(TAG, "Token exchange failed: ${error.message}", error)
                 _state.value = AuthState.Failed("Sign-in couldn't be completed. Please try again.")
@@ -261,6 +389,35 @@ class AuthManager private constructor(context: Context) {
                 pendingProvider = null
                 pendingVerifier = null
             }
+        }
+    }
+
+    /**
+     * Holds a reset link's tokens without signing in, and learns whose key
+     * is being replaced. A dead link still lands on the new-password door,
+     * where the expired word explains itself.
+     */
+    private suspend fun beginRecovery(accessToken: String, refreshToken: String) {
+        prefs.edit()
+            .putString(KEY_ACCESS_TOKEN, accessToken)
+            .putString(KEY_REFRESH_TOKEN, refreshToken)
+            .remove(KEY_RECOVERY_VERIFIER)
+            .apply()
+        val knownEmail = prefs.getString(KEY_RECOVERY_EMAIL, null)
+        try {
+            val response = http.get("${AuthConfig.SUPABASE_URL}/auth/v1/user") {
+                header("apikey", AuthConfig.SUPABASE_ANON_KEY)
+                header("Authorization", "Bearer $accessToken")
+            }
+            if (!response.status.isSuccess()) throw IllegalStateException("user lookup failed")
+            val user = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+            _state.value = AuthState.PasswordRecovery(email = user.str("email") ?: knownEmail)
+        } catch (error: Exception) {
+            Log.w(TAG, "Recovery session failed: ${error.message}", error)
+            _state.value = AuthState.PasswordRecovery(
+                email = knownEmail,
+                error = "That reset link has expired — request a fresh one from the sign-in door."
+            )
         }
     }
 
@@ -445,6 +602,19 @@ class AuthManager private constructor(context: Context) {
         else -> "Sign-up couldn't be completed. Please try again."
     }
 
+    private fun resetRequestError(payload: JsonObject): String = when (payload.str("error_code")) {
+        "over_email_send_rate_limit" -> "Too many reset emails just now — give it a few minutes and try again."
+        "validation_failed", "email_address_invalid" -> "That email doesn't look right — check it and try again."
+        else -> "The reset email couldn't be sent. Please try again."
+    }
+
+    private fun updatePasswordError(payload: JsonObject): String = when (payload.str("error_code")) {
+        "weak_password" -> "Choose a longer password — at least 6 characters."
+        "session_not_found", "bad_jwt", "invalid_jwt" ->
+            "That reset link has expired — request a fresh one from the sign-in door."
+        else -> "The new password couldn't be saved. Please try again."
+    }
+
     private fun signInError(payload: JsonObject): String = when (payload.str("error_code")) {
         "email_not_confirmed" -> "Confirm your email first — tap the link we sent you."
         "invalid_credentials", "invalid_grant" -> "Wrong email or password — try again."
@@ -506,6 +676,8 @@ class AuthManager private constructor(context: Context) {
         /** How long a requested deletion waits before it goes through. */
         private const val GRACE_PERIOD_MS = 48L * 60L * 60L * 1000L
         private const val KEY_ACCESS_TOKEN = "access_token"
+        private const val KEY_RECOVERY_VERIFIER = "recovery_verifier"
+        private const val KEY_RECOVERY_EMAIL = "recovery_email"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
 
         @Volatile

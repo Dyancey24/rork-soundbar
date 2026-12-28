@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -56,6 +57,9 @@ import com.rork.soundbar.ui.theme.LocalConcept
 fun SignInScreen(
     state: AuthState,
     onEmailSubmit: (isSignUp: Boolean, email: String, password: String) -> Unit,
+    onForgotPassword: (String) -> Unit = {},
+    onNewPassword: (String) -> Unit = {},
+    onLeaveReset: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -63,6 +67,8 @@ fun SignInScreen(
     val inProgress = state as? AuthState.InProgress
     val failure = state as? AuthState.Failed
     val pending = state as? AuthState.EmailConfirmationPending
+    val resetSent = state as? AuthState.PasswordResetEmailSent
+    val recovery = state as? AuthState.PasswordRecovery
 
     Box(modifier = modifier.fillMaxSize()) {
         BarGlow()
@@ -124,14 +130,25 @@ fun SignInScreen(
                     modifier = Modifier.padding(bottom = 14.dp)
                 )
             }
-            if (pending != null) {
+            if (recovery != null) {
+                // The reset link came home: a new password finishes the visit.
+                NewPasswordPanel(
+                    error = recovery.error,
+                    isSaving = recovery.isSaving,
+                    onSave = onNewPassword,
+                    onCancel = onLeaveReset
+                )
+            } else if (pending != null) {
                 // The inbox holds the last step: the door gives way to the wait.
                 ConfirmationPanel(email = pending.email)
+            } else if (resetSent != null) {
+                ResetSentPanel(email = resetSent.email, onBack = onLeaveReset)
             } else {
                 EmailDoor(
                     isLoading = inProgress != null && inProgress.provider == null,
                     enabled = inProgress == null,
                     onEmailSubmit = onEmailSubmit,
+                    onForgotPassword = onForgotPassword,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
@@ -189,18 +206,20 @@ private fun EmailDoor(
     isLoading: Boolean,
     enabled: Boolean,
     onEmailSubmit: (isSignUp: Boolean, email: String, password: String) -> Unit,
+    onForgotPassword: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val concept = LocalConcept.current
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var signUpMode by rememberSaveable { mutableStateOf(false) }
+    var showEmailHint by rememberSaveable { mutableStateOf(false) }
     val canSubmit = enabled && email.contains('@') && password.length >= 6
 
     Column(modifier = modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = email,
-            onValueChange = { value -> email = value.trim() },
+            onValueChange = { value -> email = value.trim(); showEmailHint = false },
             label = { Text(text = concept.authEmailLabel) },
             singleLine = true,
             enabled = enabled,
@@ -219,6 +238,32 @@ private fun EmailDoor(
                 .fillMaxWidth()
                 .padding(top = 10.dp)
         )
+        // The quiet way back in — only on the sign-in side of the toggle,
+        // where a forgotten password actually locks anyone out.
+        if (!signUpMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = {
+                        if (email.contains('@')) onForgotPassword(email) else showEmailHint = true
+                    },
+                    enabled = enabled
+                ) {
+                    Text(text = concept.forgotPasswordLabel, fontSize = 12.sp)
+                }
+            }
+            if (showEmailHint) {
+                Text(
+                    text = concept.resetEmailFirstHint,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                )
+            }
+        }
         Surface(
             onClick = { onEmailSubmit(signUpMode, email, password) },
             enabled = canSubmit,
@@ -314,5 +359,160 @@ private fun ConfirmationPanel(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 10.dp)
         )
+    }
+}
+
+/** The reset email is on its way: where it went, and the way back to the door. */
+@Composable
+private fun ResetSentPanel(email: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val concept = LocalConcept.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.size(64.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                    imageVector = Icons.Outlined.MarkEmailRead,
+                    contentDescription = concept.resetSentTitle,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+        }
+        Text(
+            text = concept.resetSentTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 14.dp)
+        )
+        Text(
+            text = concept.resetSentBody(email),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Text(
+            text = concept.resetSentHint,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 10.dp)
+        )
+        TextButton(onClick = onBack, modifier = Modifier.padding(top = 6.dp)) {
+            Text(text = concept.backToSignInLabel, fontSize = 13.sp)
+        }
+    }
+}
+
+/**
+ * The reset link came home holding a session: choose the new key, and the
+ * saved password signs the reader straight in. Leaving spends the session.
+ */
+@Composable
+private fun NewPasswordPanel(
+    error: String?,
+    isSaving: Boolean,
+    onSave: (String) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val concept = LocalConcept.current
+    var newPassword by rememberSaveable { mutableStateOf("") }
+    var confirm by rememberSaveable { mutableStateOf("") }
+    var mismatch by rememberSaveable { mutableStateOf(false) }
+    val canSave = !isSaving && newPassword.length >= 6 && confirm.isNotEmpty()
+
+    Column(modifier = modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp)) {
+        Text(
+            text = concept.newPasswordTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = concept.newPasswordBody,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        )
+        OutlinedTextField(
+            value = newPassword,
+            onValueChange = { value -> newPassword = value; mismatch = false },
+            label = { Text(text = concept.newPasswordLabel) },
+            singleLine = true,
+            enabled = !isSaving,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+        )
+        OutlinedTextField(
+            value = confirm,
+            onValueChange = { value -> confirm = value; mismatch = false },
+            label = { Text(text = concept.confirmPasswordLabel) },
+            singleLine = true,
+            enabled = !isSaving,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+        )
+        val shownError = error ?: if (mismatch) concept.resetPasswordsMismatch else null
+        if (shownError != null) {
+            Text(
+                text = shownError,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+        Surface(
+            onClick = {
+                if (newPassword != confirm) mismatch = true else onSave(newPassword)
+            },
+            enabled = canSave,
+            shadowElevation = if (canSave) 4.dp else 0.dp,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(52.dp),
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ) {
+            Row(
+                modifier = Modifier.sheen().padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
+                FitText(
+                    text = concept.saveNewPasswordLabel,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        TextButton(
+            onClick = onCancel,
+            enabled = !isSaving,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)
+        ) {
+            Text(text = concept.backToSignInLabel, fontSize = 13.sp)
+        }
     }
 }
