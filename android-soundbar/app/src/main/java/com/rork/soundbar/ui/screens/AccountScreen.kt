@@ -158,7 +158,7 @@ fun AccountScreen(
                 }
             }
 
-            if (membership.isAccess) {
+            if (signedIn && membership.isAccess) {
                 item("member-card") { MemberCard(membership = membership, mixCount = mixCount) }
             }
 
@@ -177,30 +177,24 @@ fun AccountScreen(
                 }
             }
 
-            if (!signedIn) {
-                item("guest-session") {
-                    GuestSessionNotice()
-                }
-            }
-
             if (signedIn && deletionScheduledAt == null) {
                 item("delete") {
                     DeleteAccountCard(onClick = { showDeleteDialog = true })
                 }
             }
 
-            item("membership") {
+            if (signedIn) item("membership") {
                 MembershipRows(
                     onOpen = onOpenMembership,
-                    onRestore = if (signedIn) onRestorePurchases else onSignIn
+                    onRestore = onRestorePurchases
                 )
             }
 
-            item("profile") {
+            if (signedIn) item("profile") {
                 ProfileCard(profile = profile, onOpen = onOpenProfile)
             }
 
-            item("rewards") {
+            if (signedIn) item("rewards") {
                 FlipRewardsCard(
                     points = points,
                     genreBadges = genreBadges,
@@ -212,17 +206,17 @@ fun AccountScreen(
                 )
             }
 
-            if (eventBadges.contains(Rewards.FOUNDER_BADGE) || Rewards.isFounderWindowOpen()) {
+            if (signedIn && (eventBadges.contains(Rewards.FOUNDER_BADGE) || Rewards.isFounderWindowOpen())) {
                 item("founder") {
                     FounderCard(isEarned = eventBadges.contains(Rewards.FOUNDER_BADGE))
                 }
             }
 
-            item("settings-label") {
+            if (signedIn) item("settings-label") {
                 SectionTitle(concept.settingsTitle, modifier = Modifier.padding(top = 8.dp))
             }
 
-            item("settings") {
+            if (signedIn) item("settings") {
                 SettingsCard(
                     spotifyConnectedName = spotifyConnectedName,
                     isSpotifyConnecting = isSpotifyConnecting,
@@ -241,7 +235,7 @@ fun AccountScreen(
                 )
             }
 
-            item("legal") {
+            if (signedIn) item("legal") {
                 LegalCard()
             }
         }
