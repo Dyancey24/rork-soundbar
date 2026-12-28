@@ -154,6 +154,19 @@ enum class Concept(val id: String) {
         } else {
             "Already cook here? Sign in"
         }
+    val continueAsGuestLabel: String
+        get() = if (this == BAR) "Browse without signing in" else "Browse without signing in"
+    val guestPromptTitle: String
+        get() = if (this == BAR) "Make this shelf yours" else "Make this pantry yours"
+    val guestPromptBody: String
+        get() = if (this == BAR) {
+            "Sign in to keep your shelf, recipes and notes safe in the cloud."
+        } else {
+            "Sign in to keep your pantry, recipes and notes safe in the cloud."
+        }
+    val guestPromptSignInLabel: String get() = "Sign in"
+    val guestPromptDismissLabel: String get() = "Not now"
+
     fun authCheckInboxMessage(email: String): String =
         "We sent a confirmation link to $email — tap it, then sign in here."
     val playLabel: String get() = if (this == BAR) "Play the blend" else "Play the dish"

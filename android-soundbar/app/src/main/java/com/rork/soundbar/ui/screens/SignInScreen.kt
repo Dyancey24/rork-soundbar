@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,8 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MarkEmailRead
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -61,6 +64,7 @@ fun SignInScreen(
     onNewPassword: (String) -> Unit = {},
     onLeaveReset: () -> Unit = {},
     onBack: (() -> Unit)? = null,
+    onContinueAsGuest: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val concept = LocalConcept.current
@@ -75,15 +79,29 @@ fun SignInScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (onBack != null) {
-                TextButton(
-                    onClick = onBack,
-                    modifier = Modifier.align(Alignment.Start)
-                ) {
-                    Text(text = "Back", fontSize = 14.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onBack != null) {
+                    TextButton(onClick = onBack) {
+                        Text(text = "Back", fontSize = 14.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                // The way out, always in reach: browsing needs no account.
+                if (recovery == null && onContinueAsGuest != null) {
+                    IconButton(onClick = onContinueAsGuest) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = concept.continueAsGuestLabel,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.weight(1.1f))
@@ -151,6 +169,29 @@ fun SignInScreen(
                     onForgotPassword = onForgotPassword,
                     modifier = Modifier.padding(top = 8.dp)
                 )
+            }
+            // The clear exit for guests — the whole house is open without an
+            // account; signing in only keeps the shelf safe in the cloud.
+            if (recovery == null && onContinueAsGuest != null) {
+                Surface(
+                    onClick = onContinueAsGuest,
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 20.dp)
+                        .height(50.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            text = concept.continueAsGuestLabel,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
             LegalLinksFootnote()
             Spacer(modifier = Modifier.weight(1.4f))

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Blender
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Liquor
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.SoupKitchen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -55,9 +57,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -208,6 +212,23 @@ private fun AppShell(
     val currentRoute = backStackEntry?.destination?.route
     val onTab = tabsFor(concept).any { it.route == currentRoute }
 
+    // Guests browse freely. After they have moved through a few screens,
+    // a soft, dismissible invitation appears above the tabs — once per
+    // visit, never a locked door.
+    var guestNavCount by rememberSaveable { mutableIntStateOf(0) }
+    var guestLastRoute by rememberSaveable { mutableStateOf("") }
+    var guestPromptDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) {
+        val route = currentRoute ?: return@LaunchedEffect
+        if (route != guestLastRoute) {
+            if (guestLastRoute.isNotEmpty() && route != "signin" && account == null) {
+                guestNavCount++
+            }
+            guestLastRoute = route
+        }
+    }
+    val showGuestPrompt = account == null && !guestPromptDismissed && guestNavCount >= 3 && onTab
+
     // A password-reset link can land anywhere in the house — the new-password
     // door is on the sign-in page, so bring the reader there.
     LaunchedEffect(authState) {
@@ -283,6 +304,12 @@ private fun AppShell(
                 // Now Pouring bar, the shake button, and the tabs all sit
                 // above the phone's navigation buttons, never beneath them.
                 Column(modifier = Modifier.navigationBarsPadding()) {
+                    if (showGuestPrompt) {
+                        GuestSignInPrompt(
+                            onSignIn = { navController.navigate("signin") },
+                            onDismiss = { guestPromptDismissed = true }
+                        )
+                    }
                     if (currentRoute == "mix") {
                         ShakeBar(
                             enabled = !state.isShaking,
@@ -363,7 +390,14 @@ private fun AppShell(
                     onForgotPassword = onForgotPassword,
                     onNewPassword = onNewPassword,
                     onLeaveReset = onLeaveReset,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                onContinueAsGuest = {
+                    // Leaving the reset door spends its session, like cancel.
+                    if (authState is AuthState.PasswordRecovery) onLeaveReset()
+                    if (!navController.popBackStack()) {
+                        navController.navigate("menu") { launchSingleTop = true }
+                    }
+                }
                 )
             }
             composable("mix") {
@@ -632,6 +666,41 @@ private fun AppShell(
                 }
             }
         )
+    }
+}
+
+@Composable
+/** The invitation for guests after a little browsing: sign in, or wave it away. */
+private fun GuestSignInPrompt(
+    onSignIn: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val concept = LocalConcept.current
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = concept.guestPromptTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(text = concept.guestPromptBody, fontSize = 11.sp, lineHeight = 14.sp)
+            }
+            TextButton(onClick = onSignIn) {
+                Text(text = concept.guestPromptSignInLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = concept.guestPromptDismissLabel,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
     }
 }
 
