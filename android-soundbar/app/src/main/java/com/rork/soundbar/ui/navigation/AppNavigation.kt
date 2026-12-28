@@ -509,6 +509,7 @@ private fun AppShell(
                     onUpdate = viewModel::updateProfile,
                     onShuffleAlias = viewModel::regenerateAlias,
                     onBack = { navController.popBackStack() },
+                    showGuestNote = account == null,
                     contentPadding = padding
                 )
             }

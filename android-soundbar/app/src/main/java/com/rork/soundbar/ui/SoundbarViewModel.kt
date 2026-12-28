@@ -154,6 +154,12 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     val liveNow: StateFlow<LiveTrack?> = _liveNow.asStateFlow()
 
     private var mixDays: List<Long> = emptyList()
+
+    /**
+     * The last saved shelf — the values a guest's session-only settings,
+     * profile and rewards fall back to, since guests are never written.
+     */
+    private var trackedBaseline: ShelfState? = null
     private var tickerJob: Job? = null
 
     /** The Spotify pour in flight, cancelled whenever a newer play arrives. */
@@ -294,6 +300,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         }
         mixDays = stored.mixDays
         sharingEnabled = stored.sharingEnabled
+        trackedBaseline = stored
         recomputeStats()
     }
 
@@ -1425,34 +1432,39 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
 
     private fun persist() {
         val state = _uiState.value
-        repository.save(
-            ShelfState(
-                blends = state.shelf,
-                playCounts = state.playCounts,
-                listenedSeconds = state.listenedSeconds,
-                mixDays = mixDays,
-                concept = state.concept.id,
-                notes = state.notes,
-                lastPlayed = state.lastPlayed,
-                signatureId = state.signatureId,
-                signatureBlend = state.signatureBlend,
-                guestRecipes = state.guests,
-                sharingEnabled = sharingEnabled,
-                platform = state.selectedPlatform.id,
-                isExplicitFiltered = state.isExplicitFiltered,
-                isKitchenDark = state.isKitchenDark,
-                points = state.points,
-                listenedTracks = state.listenedTracks,
-                completedAlbums = state.completedAlbums,
-                genreBadges = state.genreBadges,
-                genreSongs = state.genreSongs,
-                eventBadges = state.eventBadges,
-                profile = state.profile,
-                addedTracks = state.addedTracks,
-                seeded = true,
-                updatedAt = System.currentTimeMillis()
-            )
+        // Guests browse on a session pass: their settings, profile and
+        // rewards live only in memory for this visit. What is written back
+        // for those is the last saved shelf, so nothing guest-made is
+        // tracked once the visit ends — and signing in never pushes it.
+        val base = trackedBaseline.takeIf { auth.state.value !is AuthState.SignedIn }
+        val snapshot = ShelfState(
+            blends = state.shelf,
+            playCounts = state.playCounts,
+            listenedSeconds = state.listenedSeconds,
+            mixDays = mixDays,
+            concept = base?.concept ?: state.concept.id,
+            notes = state.notes,
+            lastPlayed = state.lastPlayed,
+            signatureId = state.signatureId,
+            signatureBlend = state.signatureBlend,
+            guestRecipes = state.guests,
+            sharingEnabled = base?.sharingEnabled ?: sharingEnabled,
+            platform = base?.platform ?: state.selectedPlatform.id,
+            isExplicitFiltered = base?.isExplicitFiltered ?: state.isExplicitFiltered,
+            isKitchenDark = base?.isKitchenDark ?: state.isKitchenDark,
+            points = base?.points ?: state.points,
+            listenedTracks = base?.listenedTracks ?: state.listenedTracks,
+            completedAlbums = base?.completedAlbums ?: state.completedAlbums,
+            genreBadges = base?.genreBadges ?: state.genreBadges,
+            genreSongs = base?.genreSongs ?: state.genreSongs,
+            eventBadges = base?.eventBadges ?: state.eventBadges,
+            profile = base?.profile ?: state.profile,
+            addedTracks = state.addedTracks,
+            seeded = true,
+            updatedAt = System.currentTimeMillis()
         )
+        repository.save(snapshot)
+        if (base == null) trackedBaseline = snapshot
         scheduleSync()
     }
 

@@ -64,6 +64,7 @@ fun ProfileScreen(
     onUpdate: (String, Avatar?, Boolean, Boolean) -> Unit,
     onShuffleAlias: () -> Unit,
     onBack: () -> Unit,
+    showGuestNote: Boolean = false,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
@@ -120,6 +121,12 @@ fun ProfileScreen(
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
+                }
+            }
+
+            if (showGuestNote) {
+                item("guest-session") {
+                    GuestSessionNotice()
                 }
             }
 

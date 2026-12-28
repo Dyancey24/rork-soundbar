@@ -385,6 +385,14 @@ enum class Concept(val id: String) {
         }
     val badgesTitle: String get() = if (this == BAR) "Genre badges" else "Flavor badges"
     val badgeLocked: String get() = "Locked"
+    val guestSessionTitle: String get() = "Just visiting"
+    val guestSessionBody: String
+        get() = if (this == BAR) {
+            "While you browse without signing in, your settings, your profile and your House Rewards are held only for this visit — they aren't saved after you leave. Sign in to keep them."
+        } else {
+            "While you browse without signing in, your settings, your profile and your rewards are held only for this visit — they aren't saved after you leave. Sign in to keep them."
+        }
+
     val settingsTitle: String get() = "Settings"
     val themeSettingLabel: String get() = if (this == BAR) "Bar or kitchen" else "Kitchen or bar"
     val rewardsExplainer: String

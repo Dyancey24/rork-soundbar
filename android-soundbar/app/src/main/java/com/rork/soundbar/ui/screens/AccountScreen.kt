@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material3.AlertDialog
@@ -162,6 +163,12 @@ fun AccountScreen(
                     )
                 } else {
                     SignInInvitation(onClick = onSignIn)
+                }
+            }
+
+            if (!signedIn) {
+                item("guest-session") {
+                    GuestSessionNotice()
                 }
             }
 
@@ -487,6 +494,43 @@ private fun SpotifyRow(
                 text = if (connectedName == null) concept.spotifyConnectLabel else concept.spotifyDisconnectLabel,
                 fontSize = 12.sp
             )
+        }
+    }
+}
+
+/** Told plainly at the members' desk: a guest's settings, profile and
+ * rewards live only for the visit and are never saved. */
+@Composable
+internal fun GuestSessionNotice(modifier: Modifier = Modifier) {
+    val concept = LocalConcept.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+            Column(modifier = Modifier.padding(start = 10.dp)) {
+                Text(
+                    text = concept.guestSessionTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = concept.guestSessionBody,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
         }
     }
 }
