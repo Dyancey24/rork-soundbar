@@ -92,7 +92,9 @@ fun DishScreen(
     onToggleSave: () -> Unit,
     isQueueing: Boolean,
     onQueueSpotify: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    addableTitle: String? = null,
+    onAddTrack: () -> Unit = {}
 ) {
     val concept = LocalConcept.current
     val accent = MaterialTheme.colorScheme.primary
@@ -252,6 +254,34 @@ fun DishScreen(
                             onApply = onApplyGarnish,
                             modifier = Modifier.padding(top = 8.dp)
                         )
+                    }
+                }
+            }
+
+            if (addableTitle != null) {
+                item("addPlaying") {
+                    Surface(
+                        onClick = onAddTrack,
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(text = concept.outsideBlendLabel, fontSize = 12.sp)
+                            Text(
+                                text = addableTitle,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "+ ${concept.addTrackLabel}",
+                                fontSize = 14.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                        }
                     }
                 }
             }

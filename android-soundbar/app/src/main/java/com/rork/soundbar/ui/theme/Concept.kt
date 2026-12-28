@@ -276,6 +276,15 @@ enum class Concept(val id: String) {
     val emailVerifiedBadge: String get() = "Email verified"
 
     /** The forgotten-key round trip: the small way back in when the password is lost. */
+    val addTrackLabel: String
+        get() = if (this == BAR) "Add to this pour" else "Add to this recipe"
+
+    val outsideBlendLabel: String
+        get() = if (this == BAR) "Playing, not on this pour" else "Playing, not in this recipe"
+
+    fun trackAddedMessage(name: String): String =
+        if (this == BAR) "Added to $name — one more in the glass." else "Added to $name — one more in the pot."
+
     val forgotPasswordLabel: String get() = "Forgot your password?"
     val resetEmailFirstHint: String get() = "Enter your email above first, then tap again."
     val resetSentTitle: String get() = "Check your inbox"

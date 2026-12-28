@@ -38,6 +38,7 @@ import com.rork.soundbar.data.SpotifyRemote
 import com.rork.soundbar.data.StreamingPlatform
 import com.rork.soundbar.data.Track
 import com.rork.soundbar.data.TrackLibrary
+import com.rork.soundbar.data.TrackMatch
 import com.rork.soundbar.ui.theme.Concept
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -49,11 +50,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,7 +64,9 @@ data class Playback(
     val blendId: String,
     val trackIndex: Int,
     val positionSeconds: Int,
-    val isPlaying: Boolean
+    val isPlaying: Boolean,
+    /** Spotify is playing a song this blend doesn't hold, so no row is current. */
+    val isOutsideBlend: Boolean = false
 )
 
 /**
@@ -103,6 +103,8 @@ data class SoundbarUiState(
     val isSharing: Boolean = false,
     val isSharingAvailable: Boolean = true,
     val playback: Playback? = null,
+    /** Songs added from Spotify, by blend id. */
+    val addedTracks: Map<String, List<Track>> = emptyMap(),
     val isShaking: Boolean = false,
     val selectedPlatform: StreamingPlatform = StreamingPlatform.SPOTIFY,
     /** The reader's Spotify account, once the PKCE handshake has connected it. */
@@ -145,13 +147,11 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * The song Spotify's own player is pouring right now — real title,
-     * artist, artwork and progress — shown on the Now Pouring bar while it
-     * belongs to the blend in play. Null when nothing real is pouring for it.
+     * artist, artwork and progress. Null until Spotify has answered for the
+     * blend in play.
      */
-    val liveNow: StateFlow<LiveTrack?> by lazy {
-        combine(_uiState, spotifyRemote.live) { state, live -> liveFor(state, live) }
-            .stateIn(syncScope, SharingStarted.Eagerly, null)
-    }
+    private val _liveNow = MutableStateFlow<LiveTrack?>(null)
+    val liveNow: StateFlow<LiveTrack?> = _liveNow.asStateFlow()
 
     private var mixDays: List<Long> = emptyList()
     private var tickerJob: Job? = null
@@ -162,10 +162,19 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     /** The conductor's door into the Spotify app on this very phone. */
     private val spotifyRemote: SpotifyRemote by lazy { SpotifyRemote.get(getApplication()) }
 
-    /** The blend last poured through the phone's own Spotify, whose real
-     * song is safe to show even when its title isn't in the blend anymore. */
+    /** The exact recordings of the latest pour, each tied to its blend position. */
     @Volatile
-    private var remoteBlendId: String? = null
+    private var pouredBlendId: String? = null
+    @Volatile
+    private var pouredUris: Map<String, Int> = emptyMap()
+
+    /**
+     * Right after a play press Spotify still reports the previous song; until
+     * this moment passes, reports from outside the blend are not believed.
+     */
+    @Volatile
+    private var settleUntil = 0L
+    private var settleJob: Job? = null
     private var noteSaveJob: Job? = null
     private var profilePushJob: Job? = null
     private var exchange: GuestExchange? = null
@@ -242,36 +251,9 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Spotify's real player answers back: when it moves to a song the
-        // blend knows, the house's needle follows it, and a pause or resume
-        // made outside the app is honoured here too.
-        syncScope.launch {
-            spotifyRemote.live.collect { current ->
-                if (current == null) return@collect
-                val state = _uiState.value
-                val playback = state.playback ?: return@collect
-                val blend = findBlendIn(state, playback.blendId) ?: return@collect
-                val match = blend.tracks.indexOfFirst {
-                    it.title.equals(current.title, ignoreCase = true)
-                }
-                val newIndex = if (match >= 0) match else playback.trackIndex
-                var playing = playback.isPlaying
-                if (newIndex == playback.trackIndex && current.isPlaying != playing) {
-                    playing = current.isPlaying
-                    if (playing) startTicker() else tickerJob?.cancel()
-                }
-                if (newIndex != playback.trackIndex || playing != playback.isPlaying) {
-                    _uiState.update {
-                        it.copy(
-                            playback = playback.copy(
-                                trackIndex = newIndex,
-                                isPlaying = playing,
-                                positionSeconds = if (newIndex != playback.trackIndex) 0 else playback.positionSeconds
-                            )
-                        )
-                    }
-                }
-            }
+        // Spotify's real player is the truth about what is playing.
+        viewModelScope.launch {
+            spotifyRemote.live.collect { applyLive(it) }
         }
 
         // A house that opens already connected gets its conductor warmed up
@@ -306,7 +288,8 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 genreBadges = stored.genreBadges,
                 genreSongs = stored.genreSongs,
                 eventBadges = stored.eventBadges,
-                profile = stored.profile
+                profile = stored.profile,
+                addedTracks = stored.addedTracks
             )
         }
         mixDays = stored.mixDays
@@ -743,22 +726,82 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         val stored = state.servedBlends.firstOrNull { it.id == id }
             ?: state.shelf.firstOrNull { it.id == id }
             ?: state.guests.firstOrNull { it.blend.id == id }?.blend
-        return if (stored != null) BlendBar.adapt(stored, state.concept) else BlendBar.findHouseBlend(id, state.concept)
+        val blend = if (stored != null) BlendBar.adapt(stored, state.concept) else BlendBar.findHouseBlend(id, state.concept)
+        return blend?.let { withAdded(it, state.addedTracks[id].orEmpty()) }
     }
 
-    /**
-     * The real song now pouring, when it belongs to the blend in play: either
-     * it is a track the blend knows, or the blend was poured through the
-     * phone's Spotify and has simply run past its own list. Anything else — a
-     * stray session from before, music another app started — stays hidden.
-     */
-    private fun liveFor(state: SoundbarUiState, live: LiveTrack?): LiveTrack? {
-        if (live == null) return null
-        val playback = state.playback ?: return null
-        val blend = findBlendIn(state, playback.blendId) ?: return null
-        val inBlend = blend.tracks.any { it.title.equals(live.title, ignoreCase = true) }
-        return if (inBlend || playback.blendId == remoteBlendId) live else null
+    private fun withAdded(blend: Blend, added: List<Track>): Blend {
+        val fresh = added.filter { extra -> blend.tracks.none { songKey(it) == songKey(extra) } }
+        return if (fresh.isEmpty()) blend else blend.copy(tracks = blend.tracks + fresh)
     }
+
+    // region following Spotify
+
+    /** Moves the house to whatever Spotify says it is playing. */
+    private fun applyLive(live: LiveTrack?) {
+        val state = _uiState.value
+        val playback = state.playback
+        val blend = playback?.let { findBlendIn(state, it.blendId) }
+        if (live == null || playback == null || blend == null) {
+            _liveNow.value = null
+            return
+        }
+        val poured = if (pouredBlendId == blend.id) pouredUris else emptyMap()
+        val match = TrackMatch.indexOf(blend, live, poured, playback.trackIndex)
+        if (System.currentTimeMillis() < settleUntil) {
+            if (match == null || (poured.isNotEmpty() && live.uri !in poured)) return
+            settleUntil = 0L
+        }
+        _liveNow.value = live
+        val next = playback.copy(
+            trackIndex = match ?: playback.trackIndex,
+            positionSeconds = (live.positionNowMs() / 1000).toInt(),
+            isPlaying = live.isPlaying,
+            isOutsideBlend = match == null
+        )
+        if (next != playback) _uiState.update { it.copy(playback = next) }
+        if (next.isPlaying && tickerJob?.isActive != true) startTicker()
+    }
+
+    /** Holds off stale reports, then reads Spotify again once the wait is over. */
+    private fun settle(millis: Long) {
+        settleUntil = System.currentTimeMillis() + millis
+        settleJob?.cancel()
+        settleJob = viewModelScope.launch {
+            delay(millis + 100)
+            applyLive(spotifyRemote.live.value)
+        }
+    }
+
+    /** Adds the song Spotify is playing to the loaded blend's track list. */
+    fun addPlayingTrack() {
+        val live = _liveNow.value ?: return
+        val uri = live.uri?.takeIf { it.startsWith("spotify:track:") } ?: return
+        val playback = _uiState.value.playback ?: return
+        val blend = findBlend(playback.blendId) ?: return
+        val track = Track(
+            title = live.title,
+            artist = live.artist,
+            seconds = (live.durationMs / 1000).toInt(),
+            genreId = blend.baseGenreId,
+            spotifyUri = uri
+        )
+        if (blend.tracks.any { songKey(it) == songKey(track) }) return
+        _uiState.update { state ->
+            fun grow(b: Blend) = if (b.id == blend.id) withAdded(b, listOf(track)) else b
+            state.copy(
+                addedTracks = state.addedTracks + (blend.id to (state.addedTracks[blend.id].orEmpty() + track)),
+                shelf = state.shelf.map(::grow),
+                servedBlends = state.servedBlends.map(::grow),
+                guests = state.guests.map { it.copy(blend = grow(it.blend)) }
+            )
+        }
+        applyLive(spotifyRemote.live.value)
+        persist()
+        Toast.makeText(getApplication(), _uiState.value.concept.trackAddedMessage(blend.name), Toast.LENGTH_SHORT).show()
+    }
+
+    // endregion
 
     fun isOnShelf(id: String): Boolean = _uiState.value.shelf.any { it.id == id }
 
@@ -919,7 +962,8 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
 
     // region playback
 
-    fun playBlend(blend: Blend, trackIndex: Int = 0) {
+    fun playBlend(requested: Blend, trackIndex: Int = 0) {
+        val blend = findBlend(requested.id) ?: requested
         if (blend.tracks.isEmpty()) return
         val startIndex = cleanStartIndex(blend, trackIndex)
         _uiState.update { state ->
@@ -933,6 +977,10 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 ) state.servedBlends else state.servedBlends + blend
             )
         }
+        pouredBlendId = null
+        pouredUris = emptyMap()
+        _liveNow.value = null
+        settle(PLAY_SETTLE_MILLIS)
         persist()
         startTicker()
         refreshSignature()
@@ -946,6 +994,11 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
             // exact song right now, the way a voice assistant would. No
             // browser, no search page, no sign-in — play just plays.
             playExternalNow(blend, startIndex)
+            // Once Spotify has woken, ask to watch what it plays.
+            viewModelScope.launch {
+                delay(EXTERNAL_WATCH_DELAY_MILLIS)
+                spotifyRemote.whenConnected(onReady = {})
+            }
         }
     }
 
@@ -957,17 +1010,20 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         // The real player follows the house's pause and resume — through the
         // phone's Spotify when the conductor's door is open, through the
         // Web API when the music lives on another awake device.
-        if (_uiState.value.spotify is SpotifyConnection.Connected) {
-            if (spotifyRemote.isConnected) {
-                if (resume) spotifyRemote.resume() else spotifyRemote.pause()
-            } else {
-                syncScope.launch { spotifyManager.setPlaying(resume) }
-            }
+        if (spotifyRemote.isConnected) {
+            if (resume) spotifyRemote.resume() else spotifyRemote.pause()
+        } else if (_uiState.value.spotify is SpotifyConnection.Connected) {
+            syncScope.launch { spotifyManager.setPlaying(resume) }
         }
     }
 
     fun skipToNext() {
         val playback = _uiState.value.playback ?: return
+        // While Spotify is reporting, it decides what comes next.
+        if (spotifyRemote.isConnected && _liveNow.value != null) {
+            spotifyRemote.skipNext()
+            return
+        }
         val blend = findBlend(playback.blendId) ?: return
         val next = neighbourIndex(blend, playback.trackIndex, step = 1)
         _uiState.update { it.copy(playback = playback.copy(trackIndex = next, positionSeconds = 0, isPlaying = true)) }
@@ -977,6 +1033,10 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
 
     fun skipToPrevious() {
         val playback = _uiState.value.playback ?: return
+        if (spotifyRemote.isConnected && _liveNow.value != null) {
+            spotifyRemote.skipPrevious()
+            return
+        }
         val blend = findBlend(playback.blendId) ?: return
         if (playback.positionSeconds > 4) {
             _uiState.update { it.copy(playback = playback.copy(positionSeconds = 0)) }
@@ -1067,7 +1127,12 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** The reader is back in the app; a handshake left unfinished lets go. */
-    fun onAppResumed() = spotifyManager.abandonIfStillConnecting()
+    fun onAppResumed() {
+        spotifyManager.abandonIfStillConnecting()
+        if (_uiState.value.playback != null) {
+            spotifyRemote.whenConnected(onReady = { applyLive(spotifyRemote.live.value) })
+        }
+    }
 
     private suspend fun toast(message: String) = withContext(Dispatchers.Main) {
         Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
@@ -1104,6 +1169,9 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 android.util.Log.w("SoundbarViewModel", "Pour failed", e)
                 SpotifyQueueResult.FAILED
             } finally {
+                if (pourJob === job && settleUntil != 0L) {
+                    withContext(Dispatchers.Main) { settle(POURED_SETTLE_MILLIS) }
+                }
                 if (pourJob === job) _uiState.update { it.copy(isPouring = false) }
             }
             withContext(Dispatchers.Main) {
@@ -1128,8 +1196,11 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
      * Web API — which reaches whatever device Spotify is awake on.
      */
     private suspend fun pourThroughSpotify(blend: Blend, startIndex: Int): SpotifyQueueResult {
-        val uris = spotifyManager.resolveUris(blend.tracks, startIndex)
-        if (!uris.isNullOrEmpty()) {
+        val matched = spotifyManager.resolveUris(blend.tracks, startIndex)
+        if (!matched.isNullOrEmpty()) {
+            pouredBlendId = blend.id
+            pouredUris = matched.associate { (index, uri) -> uri to index }
+            val uris = matched.map { it.second }
             val connected = withTimeoutOrNull(REMOTE_CONNECT_TIMEOUT_MILLIS) { connectRemote() } == true
             if (connected) {
                 // Once the phone's Spotify has the order, the music stays on this
@@ -1137,7 +1208,6 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 // which could hand the sound to another device on the account.
                 val played = withTimeoutOrNull(REMOTE_PLAY_TIMEOUT_MILLIS) { playOnRemote(uris) }
                 if (played != false) {
-                    remoteBlendId = blend.id
                     return SpotifyQueueResult.QUEUED
                 }
             }
@@ -1170,6 +1240,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         tickerJob?.cancel()
         tickerJob = null
         _uiState.update { it.copy(playback = null) }
+        _liveNow.value = null
         persist()
     }
 
@@ -1189,6 +1260,21 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 val playback = state.playback ?: break
                 if (!playback.isPlaying) break
                 val blend = findBlend(playback.blendId) ?: break
+                // Spotify is reporting: it keeps the needle, the clock only
+                // counts what is really heard from this blend.
+                val live = _liveNow.value
+                if (live != null && spotifyRemote.isConnected) {
+                    if (live.isPlaying && !playback.isOutsideBlend) {
+                        _uiState.update { it.copy(listenedSeconds = it.listenedSeconds + 1) }
+                        val heard = (live.positionNowMs() / 1000).toInt()
+                        creditListening(playback.blendId, playback.trackIndex, blend, heard)
+                        if (heard % 30 == 0) {
+                            persist()
+                            recomputeStats()
+                        }
+                    }
+                    continue
+                }
                 val track = blend.tracks.getOrNull(playback.trackIndex) ?: break
                 if (state.spotify is SpotifyConnection.Connected) {
                     ticksSinceCheck++
@@ -1362,6 +1448,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 genreSongs = state.genreSongs,
                 eventBadges = state.eventBadges,
                 profile = state.profile,
+                addedTracks = state.addedTracks,
                 seeded = true,
                 updatedAt = System.currentTimeMillis()
             )
@@ -1393,6 +1480,11 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         /** How long the phone's Spotify gets to answer the door mid-pour. */
         const val REMOTE_CONNECT_TIMEOUT_MILLIS = 12000L
         const val REMOTE_PLAY_TIMEOUT_MILLIS = 10000L
+
+        /** Longest a play press waits for Spotify before believing other songs. */
+        const val PLAY_SETTLE_MILLIS = 30000L
+        const val POURED_SETTLE_MILLIS = 4000L
+        const val EXTERNAL_WATCH_DELAY_MILLIS = 2500L
 
         /** Local calendar day index, kept free of java.time so minSdk 24 stays happy. */
         fun today(): Long {

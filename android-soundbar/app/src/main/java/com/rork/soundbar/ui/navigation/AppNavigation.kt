@@ -222,6 +222,10 @@ private fun AppShell(
     // The real song Spotify's own player is pouring on this phone, when it
     // belongs to the blend in play — the bar wears its title and cover.
     val liveNow by viewModel.liveNow.collectAsStateWithLifecycle()
+    // Only a real song Spotify plays from outside the blend can be added.
+    val addable = liveNow?.takeIf {
+        playback?.isOutsideBlend == true && it.uri?.startsWith("spotify:track:") == true
+    }
 
     // Shake for feedback: a deliberate shake anywhere opens the sheet over
     // the page showing now. The draft lives here in the shell, so dismissing
@@ -302,7 +306,9 @@ private fun AppShell(
                                     onOpen = { openDish(playingBlend.id) },
                                     onTogglePlay = viewModel::togglePlayPause,
                                     onSkip = viewModel::skipToNext,
-                                    live = liveNow
+                                    live = liveNow,
+                                    addLabel = concept.addTrackLabel,
+                                    onAdd = if (addable != null) viewModel::addPlayingTrack else null
                                 )
                             }
                         }
@@ -481,8 +487,11 @@ private fun AppShell(
                     val isSaved = state.shelf.any { it.id == blend.id }
                     DishScreen(
                         blend = blend,
-                        playingTrackIndex = if (playback?.blendId == blend.id) playback.trackIndex else null,
-                        isPlaying = playback?.blendId == blend.id && playback.isPlaying,
+                        playingTrackIndex = if (playback?.blendId == blend.id && !playback.isOutsideBlend) playback.trackIndex else null,
+                        addableTitle = addable?.takeIf { playback?.blendId == blend.id }
+                            ?.let { "${it.title} · ${it.artist}" },
+                        onAddTrack = viewModel::addPlayingTrack,
+                        isPlaying = playback?.blendId == blend.id && playback.isPlaying && !playback.isOutsideBlend,
                         isSaved = isSaved,
                         isSignature = blend.id == (state.signatureId ?: state.signatureBlend?.id),
                         isGuest = blendId.startsWith("guest-"),

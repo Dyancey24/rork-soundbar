@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,7 +56,9 @@ fun NowPouringBar(
     onTogglePlay: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
-    live: LiveTrack? = null
+    live: LiveTrack? = null,
+    addLabel: String = "Add to list",
+    onAdd: (() -> Unit)? = null
 ) {
     val shownTitle = live?.title?.takeIf { it.isNotBlank() } ?: track.title
     val shownSubtitle = if (live != null) {
@@ -125,7 +128,15 @@ fun NowPouringBar(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (shownIsPlaying) {
+                if (onAdd != null) {
+                    IconButton(onClick = onAdd) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                            contentDescription = addLabel,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else if (shownIsPlaying) {
                     NowPouringBars()
                 }
                 PourButton(

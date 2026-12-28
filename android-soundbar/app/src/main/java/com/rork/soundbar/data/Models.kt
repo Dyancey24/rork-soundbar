@@ -29,7 +29,9 @@ data class Track(
     val seconds: Int,
     val genreId: String,
     /** Flagged on the house catalogue; the clean filter tucks these out of sight. */
-    val isExplicit: Boolean = false
+    val isExplicit: Boolean = false,
+    /** The exact Spotify recording, kept for songs added from Spotify's own player. */
+    val spotifyUri: String? = null
 ) {
     val duration: String
         get() = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
@@ -164,6 +166,8 @@ data class ShelfState(
     val eventBadges: Set<String> = emptySet(),
     /** The reader's username, avatar mark, and the public-profile opt-in. */
     val profile: Profile = Profile(),
+    /** Songs the reader added from Spotify, by blend id — house recipes are rebuilt, so these ride beside them. */
+    val addedTracks: Map<String, List<Track>> = emptyMap(),
     val seeded: Boolean = false,
     /** Millis stamp of the newest write; the cloud keeps the latest. */
     val updatedAt: Long = 0L

@@ -29,6 +29,8 @@ data class LiveTrack(
     val durationMs: Long,
     val positionMs: Long,
     val isPlaying: Boolean,
+    /** Spotify's identity for this exact recording. */
+    val uri: String? = null,
     /** When Spotify reported this, so the needle can keep moving between reports. */
     val readAtMillis: Long = System.currentTimeMillis()
 ) {
@@ -201,7 +203,8 @@ class SpotifyRemote private constructor(context: Context) {
             artworkUrl = track.imageUri?.raw?.let(::artworkUrl),
             durationMs = track.duration,
             positionMs = playbackPosition,
-            isPlaying = !isPaused
+            isPlaying = !isPaused,
+            uri = track.uri
         )
     }
 

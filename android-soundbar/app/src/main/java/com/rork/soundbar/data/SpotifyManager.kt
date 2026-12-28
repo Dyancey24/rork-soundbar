@@ -337,9 +337,10 @@ class SpotifyManager private constructor(context: Context) {
     /**
      * Matches a shelf of tracks to Spotify URIs, in pour order — the shared
      * resolution behind the Web API pour and the App Remote pour alike.
-     * Returns null only when the search itself was refused.
+     * Each URI keeps the blend position it came from, so a song that could not
+     * be found never shifts the others. Null only when no token is at hand.
      */
-    suspend fun resolveUris(tracks: List<Track>, startIndex: Int = 0): List<String>? {
+    suspend fun resolveUris(tracks: List<Track>, startIndex: Int = 0): List<Pair<Int, String>>? {
         val token = try {
             accessToken()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -347,13 +348,13 @@ class SpotifyManager private constructor(context: Context) {
         } catch (e: Exception) {
             null
         } ?: return null
-        val uris = mutableListOf<String>()
+        val uris = mutableListOf<Pair<Int, String>>()
         for ((index, track) in tracks.withIndex()) {
             // The blend pours from the chosen starting song on — earlier
             // songs stay behind, so the dish starts where it was asked.
             if (index < startIndex) continue
             val uri = resolveUri(token, track)
-            if (uri != null) uris.add(uri)
+            if (uri != null) uris.add(index to uri)
         }
         return uris
     }
@@ -369,6 +370,7 @@ class SpotifyManager private constructor(context: Context) {
     }
 
     private suspend fun resolveUriUnsafe(token: String, track: Track): String? {
+        track.spotifyUri?.let { return it }
         val key = "${track.title}|${track.artist}"
         uriCache[key]?.let { return it }
 
