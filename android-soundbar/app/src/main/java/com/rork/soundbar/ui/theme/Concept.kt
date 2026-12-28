@@ -588,6 +588,26 @@ enum class Concept(val id: String) {
         return "Received $span"
     }
 
+    /** Shake-for-feedback: the sheet, its ask, and its answers. */
+    val feedbackTitle: String
+        get() = if (this == BAR) "Shake it off — tell the bar" else "Shake it off — tell the kitchen"
+    val feedbackPrompt: String
+        get() = if (this == BAR) {
+            "Questions, comments, or feedback for the bar? We read every note."
+        } else {
+            "Questions, comments, or feedback for the kitchen? We read every note."
+        }
+    val feedbackMessageHint: String get() = "Tell us what you think\u2026"
+    val feedbackEmailHint: String get() = "Email for a reply (optional)"
+    val feedbackSend: String get() = "Send feedback"
+    val feedbackSending: String get() = "Sending\u2026"
+    val feedbackNotNow: String get() = "Not now"
+    val feedbackSent: String get() = "Thanks \u2014 feedback sent"
+    val feedbackFailed: String
+        get() = "Couldn't send just now \u2014 check your connection and try again. Your words are still here."
+    val feedbackEmailInvalid: String get() = "That email doesn't look right \u2014 fix it or leave it blank."
+    val feedbackEmpty: String get() = "Write a little something first."
+
     companion object {
         fun fromId(id: String?): Concept = if (id == KITCHEN.id) KITCHEN else BAR
     }

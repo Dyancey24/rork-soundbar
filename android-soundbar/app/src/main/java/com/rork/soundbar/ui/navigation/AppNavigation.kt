@@ -1,6 +1,7 @@
 package com.rork.soundbar.ui.navigation
 
 import android.graphics.Color
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -54,7 +55,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -75,11 +79,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.rork.soundbar.data.AuthManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import com.rork.soundbar.data.FeedbackSender
 import com.rork.soundbar.data.AuthState
 import com.rork.soundbar.data.AuthUser
 import com.rork.soundbar.data.SpotifyConnection
 import com.rork.soundbar.ui.SoundbarViewModel
+import com.rork.soundbar.ui.components.FeedbackSheet
 import com.rork.soundbar.ui.components.NowPouringBar
+import com.rork.soundbar.ui.components.ShakeDetector
 import com.rork.soundbar.ui.components.NowPouringBarHost
 import com.rork.soundbar.ui.screens.AccountScreen
 import com.rork.soundbar.ui.screens.CookbookScreen
@@ -197,6 +208,44 @@ private fun AppShell(
     // The real song Spotify's own player is pouring on this phone, when it
     // belongs to the blend in play — the bar wears its title and cover.
     val liveNow by viewModel.liveNow.collectAsStateWithLifecycle()
+
+    // Shake for feedback: a deliberate shake anywhere opens the sheet over
+    // the page showing now. The draft lives here in the shell, so dismissing
+    // the sheet (Not now) changes nothing beneath it, and typed words kept
+    // for the rest of the visit survive an accidental shake.
+    val shellContext = LocalContext.current
+    val feedbackScope = rememberCoroutineScope()
+    var feedbackOpen by remember { mutableStateOf(false) }
+    var feedbackPage by remember { mutableStateOf("") }
+    var feedbackHouse by remember { mutableStateOf("") }
+    var feedbackVersion by remember { mutableStateOf("") }
+    var feedbackMessage by remember { mutableStateOf("") }
+    var feedbackEmail by remember { mutableStateOf("") }
+    var feedbackDraftId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var feedbackSending by remember { mutableStateOf(false) }
+    var feedbackError by remember { mutableStateOf<String?>(null) }
+
+    fun feedbackPageLabel(route: String?): String =
+        tabsFor(concept).firstOrNull { it.route == route }?.label
+            ?: when (route) {
+                "signin" -> "Sign in"
+                "leaderboard" -> "Leaderboard"
+                "profile" -> "Profile"
+                DISH_ROUTE -> "Dish"
+                else -> "Soundbar"
+            }
+
+    ShakeDetector(enabled = !feedbackOpen) {
+        feedbackPage = feedbackPageLabel(navController.currentDestination?.route)
+        feedbackHouse = if (concept == Concept.KITCHEN) "Kitchen" else "Bar"
+        feedbackVersion = try {
+            shellContext.packageManager.getPackageInfo(shellContext.packageName, 0).versionName ?: "unknown"
+        } catch (e: Exception) {
+            "unknown"
+        }
+        feedbackError = null
+        feedbackOpen = true
+    }
 
     fun openDish(blendId: String) {
         navController.navigate("dish/$blendId")
@@ -441,6 +490,62 @@ private fun AppShell(
             }
         }
         }
+    }
+
+    if (feedbackOpen) {
+        FeedbackSheet(
+            concept = concept,
+            message = feedbackMessage,
+            onMessageChange = { feedbackMessage = it; feedbackError = null },
+            email = feedbackEmail,
+            onEmailChange = { feedbackEmail = it; feedbackError = null },
+            isSending = feedbackSending,
+            error = feedbackError,
+            onSend = {
+                val note = feedbackMessage.trim()
+                val reply = feedbackEmail.trim()
+                when {
+                    note.isEmpty() -> feedbackError = concept.feedbackEmpty
+                    reply.isNotEmpty() && (!reply.contains('@') || !reply.contains('.')) ->
+                        feedbackError = concept.feedbackEmailInvalid
+                    else -> {
+                        feedbackSending = true
+                        feedbackError = null
+                        feedbackScope.launch {
+                            val sent = try {
+                                FeedbackSender.send(
+                                    id = feedbackDraftId,
+                                    message = note,
+                                    replyEmail = reply,
+                                    page = feedbackPage,
+                                    conceptLabel = feedbackHouse,
+                                    appVersion = feedbackVersion
+                                )
+                            } catch (e: Exception) {
+                                false
+                            }
+                            withContext(Dispatchers.Main) {
+                                feedbackSending = false
+                                if (sent) {
+                                    feedbackOpen = false
+                                    feedbackMessage = ""
+                                    feedbackEmail = ""
+                                    feedbackDraftId = UUID.randomUUID().toString()
+                                    Toast.makeText(
+                                        shellContext,
+                                        concept.feedbackSent,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    feedbackError = concept.feedbackFailed
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            onDismiss = { if (!feedbackSending) feedbackOpen = false }
+        )
     }
 
     // The Premium heads-up stands between the reader and Spotify's door —

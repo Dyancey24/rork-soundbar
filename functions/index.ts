@@ -19,7 +19,9 @@
 import { DurableObject } from "cloudflare:workers";
 
 export { Leaderboard } from "./leaderboard";
+export { FeedbackStore } from "./feedback";
 import { handleDeletionPage } from "./deletion-page";
+import { handleFeedback } from "./feedback";
 import { handleLegalPage } from "./legal-page";
 
 type Env = {
@@ -174,6 +176,11 @@ export default {
     // The public legal pages — privacy policy and house rules.
     const legalResponse = handleLegalPage(request, env);
     if (legalResponse) return legalResponse;
+
+    // Shake-for-feedback: guests may send, so no sign-in gate — save, then email.
+    if (url.pathname === "/feedback") {
+      return handleFeedback(request, env);
+    }
 
     // The public account-deletion pages live outside the authed DO routing.
     const deletionResponse = await handleDeletionPage(request, env);
