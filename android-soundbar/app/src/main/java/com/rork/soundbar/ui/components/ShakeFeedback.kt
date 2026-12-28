@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -168,7 +167,7 @@ fun FeedbackSheet(
                     Text(concept.feedbackNotNow)
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                Button(
+                RaisedButton(
                     onClick = onSend,
                     enabled = !isSending && message.isNotBlank()
                 ) {

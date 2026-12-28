@@ -1,5 +1,8 @@
 package com.rork.soundbar.ui.screens
 
+import com.rork.soundbar.ui.components.sheen
+import com.rork.soundbar.ui.components.FitText
+import com.rork.soundbar.ui.components.RaisedButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,15 +32,12 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
@@ -400,6 +400,7 @@ private fun GarnishOptionRow(
     }
     Surface(
         onClick = { onApply(garnish) },
+        shadowElevation = 3.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 10.dp),
@@ -407,7 +408,7 @@ private fun GarnishOptionRow(
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.sheen().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -478,29 +479,27 @@ private fun DishActionBar(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Button(
+                RaisedButton(
                     onClick = onPlay,
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
+                    contentPadding = PaddingValues(horizontal = 10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
-                    Text(
+                    FitText(
                         text = playLabel,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 }
-                OutlinedButton(
+                RaisedButton(
                     onClick = onQueueSpotify,
                     enabled = !isQueueing,
                     modifier = Modifier
@@ -508,7 +507,9 @@ private fun DishActionBar(
                         .height(52.dp),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, accent),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = accent,
+                    contentPadding = PaddingValues(horizontal = 10.dp)
                 ) {
                     if (isQueueing) {
                         CircularProgressIndicator(
@@ -523,34 +524,30 @@ private fun DishActionBar(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Text(
+                    FitText(
                         text = queueLabel,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 }
-                OutlinedButton(
+                // Icon only: a word cannot fit a square this size, so the
+                // bookmark fills in to show the state.
+                RaisedButton(
                     onClick = onToggleSave,
                     modifier = Modifier
                         .width(52.dp)
                         .height(52.dp),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, accent),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = accent,
+                    contentPadding = PaddingValues(0.dp)
                 ) {
                     Icon(
                         imageVector = if (isSaved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = savedLabel,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 8.dp)
+                        contentDescription = savedLabel,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }

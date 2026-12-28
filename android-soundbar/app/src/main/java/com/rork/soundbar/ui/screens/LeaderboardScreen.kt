@@ -1,5 +1,7 @@
 package com.rork.soundbar.ui.screens
 
+import com.rork.soundbar.ui.components.FitText
+import com.rork.soundbar.ui.components.RaisedButton
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -307,7 +308,7 @@ private fun AddFriendCard(onAdd: (String) -> Unit, modifier: Modifier = Modifier
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                     modifier = Modifier.weight(1f)
                 )
-                Button(
+                RaisedButton(
                     onClick = {
                         onAdd(code)
                         code = ""
@@ -315,7 +316,7 @@ private fun AddFriendCard(onAdd: (String) -> Unit, modifier: Modifier = Modifier
                     enabled = code.isNotBlank(),
                     modifier = Modifier.padding(start = 10.dp)
                 ) {
-                    Text(text = concept.friendAddButton)
+                    FitText(text = concept.friendAddButton, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
             Text(
@@ -379,7 +380,7 @@ private fun InvitesCard(
                                 .weight(1f)
                                 .padding(start = 10.dp)
                         )
-                        Button(
+                        RaisedButton(
                             onClick = { onAccept(player.id) },
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             modifier = Modifier.padding(start = 8.dp)

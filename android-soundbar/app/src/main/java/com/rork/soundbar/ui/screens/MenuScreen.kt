@@ -1,5 +1,11 @@
 package com.rork.soundbar.ui.screens
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.rork.soundbar.ui.components.raisedElevation
+import com.rork.soundbar.ui.components.sheen
+import com.rork.soundbar.ui.components.FitText
+import com.rork.soundbar.ui.components.RaisedButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,8 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -237,19 +241,14 @@ fun SignInInvitation(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 6.dp)
             )
-            Button(
+            RaisedButton(
                 onClick = onClick,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
                 modifier = Modifier
                     .padding(top = 14.dp)
                     .fillMaxWidth()
                     .height(46.dp)
             ) {
-                Text(
+                FitText(
                     text = "Sign in or create an account",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
@@ -311,8 +310,11 @@ private fun PlatformPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        shadowElevation = raisedElevation(interaction, resting = 3.dp),
+        interactionSource = interaction,
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = if (isSelected) {
@@ -330,11 +332,11 @@ private fun PlatformPill(
             if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
-        Text(
+        FitText(
             text = platform.displayName,
             fontSize = 12.sp,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            modifier = Modifier.sheen().padding(horizontal = 12.dp, vertical = 7.dp)
         )
     }
 }

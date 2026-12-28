@@ -1,5 +1,7 @@
 package com.rork.soundbar.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -72,8 +74,11 @@ fun BaseSpiritChip(
         label = "chipScale"
     )
 
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        shadowElevation = raisedElevation(interaction, resting = 3.dp),
+        interactionSource = interaction,
         modifier = modifier.scale(scale),
         shape = RoundedCornerShape(50),
         color = container,
@@ -81,7 +86,7 @@ fun BaseSpiritChip(
         border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.sheen().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {

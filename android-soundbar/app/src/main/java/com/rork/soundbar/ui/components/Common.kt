@@ -1,5 +1,7 @@
 package com.rork.soundbar.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -73,15 +75,18 @@ fun PourButton(
     contentDescription: String = "Play"
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        shadowElevation = raisedElevation(interaction),
+        interactionSource = interaction,
         modifier = modifier.size(size.dp),
         shape = CircleShape,
-        color = if (filled) accent else Color.Transparent,
+        color = if (filled) accent else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = if (filled) MaterialTheme.colorScheme.onPrimary else accent,
         border = if (filled) null else androidx.compose.foundation.BorderStroke(1.dp, accent)
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.sheen(), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = contentDescription,
@@ -170,8 +175,11 @@ fun CleanFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        shadowElevation = raisedElevation(interaction, resting = 3.dp),
+        interactionSource = interaction,
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = if (active) {
@@ -189,11 +197,11 @@ fun CleanFilterChip(
             if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
-        Text(
+        FitText(
             text = label,
             fontSize = 12.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            modifier = Modifier.sheen().padding(horizontal = 12.dp, vertical = 7.dp)
         )
     }
 }

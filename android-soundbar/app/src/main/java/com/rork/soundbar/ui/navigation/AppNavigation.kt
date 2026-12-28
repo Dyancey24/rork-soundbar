@@ -1,5 +1,7 @@
 package com.rork.soundbar.ui.navigation
 
+import com.rork.soundbar.ui.components.FitText
+import com.rork.soundbar.ui.components.RaisedButton
 import android.graphics.Color
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -40,8 +42,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.SoupKitchen
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -644,7 +644,7 @@ private fun BarTabs(
                     )
                 },
                 label = {
-                    Text(
+                    FitText(
                         text = tab.label,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -688,7 +688,7 @@ private fun ShakeBar(
                     .height(1.dp)
                     .background(MaterialTheme.colorScheme.outlineVariant)
             )
-            Button(
+            RaisedButton(
                 onClick = onShake,
                 enabled = enabled,
                 modifier = Modifier
@@ -696,15 +696,9 @@ private fun ShakeBar(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .height(54.dp)
                     .scale(scale),
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = accent.copy(alpha = 0.7f),
-                    disabledContentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                shape = RoundedCornerShape(50)
             ) {
-                Text(
+                FitText(
                     text = if (isShaking) concept.shakingLabel else concept.shakeLabel,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
@@ -722,13 +716,9 @@ private fun MissingBlend(onBack: () -> Unit, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
-        Button(
+        RaisedButton(
             onClick = onBack,
-            modifier = Modifier.padding(top = 16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+            modifier = Modifier.padding(top = 16.dp)
         ) {
             Text("Back to the menu")
         }

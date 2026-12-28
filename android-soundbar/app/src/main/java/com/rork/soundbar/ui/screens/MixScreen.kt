@@ -1,5 +1,10 @@
 package com.rork.soundbar.ui.screens
 
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.rork.soundbar.ui.components.raisedElevation
+import com.rork.soundbar.ui.components.sheen
+import com.rork.soundbar.ui.components.FitText
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -154,7 +159,7 @@ fun MixScreen(
             item("bases") {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 0.dp)
+                    contentPadding = PaddingValues(vertical = 4.dp)
                 ) {
                     items(GenreCatalog.bases, key = { it.id }) { genre ->
                         BaseSpiritChip(
@@ -447,14 +452,17 @@ private fun StepperButton(
     label: String,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        shadowElevation = raisedElevation(interaction, resting = 2.dp),
+        interactionSource = interaction,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentColor = MaterialTheme.colorScheme.primary,
         modifier = Modifier.size(30.dp)
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.sheen(), contentAlignment = Alignment.Center) {
             Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(16.dp))
         }
     }
@@ -552,16 +560,19 @@ private fun SurpriseTile(
             .width(118.dp)
             .alpha(if (enabled) 1f else 0.45f)
     ) {
+        val interaction = remember { MutableInteractionSource() }
         Surface(
             onClick = onClick,
+            shadowElevation = raisedElevation(interaction, enabled),
+            interactionSource = interaction,
             enabled = enabled,
             shape = RoundedCornerShape(16.dp),
-            color = accent.copy(alpha = 0.12f),
+            color = accent.copy(alpha = 0.12f).compositeOver(MaterialTheme.colorScheme.background),
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, accent.copy(alpha = 0.6f))
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                modifier = Modifier.sheen().padding(horizontal = 10.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
@@ -612,19 +623,22 @@ private fun SortChip(
     modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        shadowElevation = raisedElevation(interaction, resting = 3.dp),
+        interactionSource = interaction,
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = if (selected) accent else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
         border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Text(
+        FitText(
             text = label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+            modifier = Modifier.sheen().padding(horizontal = 14.dp, vertical = 7.dp)
         )
     }
 }
@@ -650,8 +664,11 @@ private fun GenreTile(
             .width(118.dp)
             .alpha(if (enabled) 1f else 0.45f)
     ) {
+        val interaction = remember { MutableInteractionSource() }
         Surface(
             onClick = onToggle,
+            shadowElevation = raisedElevation(interaction, enabled),
+            interactionSource = interaction,
             enabled = enabled,
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -663,7 +680,7 @@ private fun GenreTile(
             }
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                modifier = Modifier.sheen().padding(horizontal = 10.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
@@ -680,13 +697,11 @@ private fun GenreTile(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Text(
+                FitText(
                     text = genre.name,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 13.sp,
                     fontWeight = if (added) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 8.dp)
                 )
                 Text(

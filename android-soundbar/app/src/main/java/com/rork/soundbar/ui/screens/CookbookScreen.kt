@@ -1,5 +1,9 @@
 package com.rork.soundbar.ui.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.rork.soundbar.ui.components.raisedElevation
+import com.rork.soundbar.ui.components.sheen
+import com.rork.soundbar.ui.components.FitText
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -221,8 +225,11 @@ private fun TabChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    androidx.compose.material3.Surface(
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
         onClick = onClick,
+        shadowElevation = raisedElevation(interaction, resting = 3.dp),
+        interactionSource = interaction,
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = if (selected) {
@@ -237,11 +244,11 @@ private fun TabChip(
         },
         border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Text(
+        FitText(
             text = label,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+            modifier = Modifier.sheen().padding(horizontal = 16.dp, vertical = 9.dp)
         )
     }
 }

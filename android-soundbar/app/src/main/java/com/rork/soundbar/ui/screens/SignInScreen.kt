@@ -1,5 +1,7 @@
 package com.rork.soundbar.ui.screens
 
+import com.rork.soundbar.ui.components.sheen
+import com.rork.soundbar.ui.components.FitText
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -220,6 +222,7 @@ private fun EmailDoor(
         Surface(
             onClick = { onEmailSubmit(signUpMode, email, password) },
             enabled = canSubmit,
+            shadowElevation = if (canSubmit) 4.dp else 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 14.dp)
@@ -229,7 +232,7 @@ private fun EmailDoor(
             contentColor = MaterialTheme.colorScheme.onPrimary
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.sheen().padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -241,7 +244,7 @@ private fun EmailDoor(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                 }
-                Text(
+                FitText(
                     text = if (signUpMode) concept.authSignUpButton else concept.authSignInButton,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
