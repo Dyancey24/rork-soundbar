@@ -18,7 +18,7 @@ const PATH_PRIVACY = "/privacy";
 const PATH_TERMS = "/terms";
 const PATH_DELETION = "/account-deletion";
 
-const EFFECTIVE_DATE = "December 28, 2026";
+const EFFECTIVE_DATE = "December 30, 2026";
 
 /** Document chrome: same espresso room, wider table, long-form reading. */
 function docShell(title: string, body: string, env: PageEnv): string {
@@ -97,13 +97,36 @@ function privacyPage(env: PageEnv): string {
       short friend code, your points, an avatar you pick from a fixed
       catalogue, and your friend connections — who has added whom.</li>
       <li><strong>Your shelf.</strong> The drinks, dishes, recipes, and notes you save
-      are synced to our servers so they follow you between devices. They
-      belong to your account alone.</li>
+      are synced to our servers so they follow you between devices. This
+      includes how often you play mixes and songs, which builds your signature
+      mix, and any mixes you collected from people nearby.</li>
       <li><strong>Spotify, if you connect it.</strong> Your Spotify permission tokens
       and display name are stored only on your own phone, in the phone's
       encrypted storage. They never touch our servers. Disconnecting Spotify
       erases them.</li>
     </ul>
+
+    <h2>Sharing with people nearby</h2>
+    <p>Sharing is optional and off until you turn it on ("Passing drinks" or
+    "Passing plates"). Any signed-in member, free or paid, can share their
+    signature mix anonymously. While sharing is on and the app is running, it
+    uses Google's Nearby Connections, over Bluetooth and Wi-Fi, to exchange
+    mixes directly with other phones close by.</p>
+    <ul>
+      <li><strong>What is sent:</strong> your signature mix (its name, artwork,
+      genres and songs) and a random code. The code contains nothing about you,
+      but it stays the same so that someone you pass again gets an updated card
+      instead of a second one. That means their app can tell the two came from
+      the same sender.</li>
+      <li><strong>Your name and mark</strong> are added only if you have Access,
+      your profile is public and anonymous passes are off. Your email is never
+      sent.</li>
+      <li><strong>Copies others receive</strong> are kept with their own mixes.
+      Turning sharing off, or deleting your account, stops future sharing but
+      does not remove copies they already have.</li>
+    </ul>
+    <p>Android may ask for Bluetooth, nearby devices or location permission to
+    find phones close to you. We do not record or store your location.</p>
 
     <h2>Purchases</h2>
     <p>If you buy Access, Google Play takes the payment; we never see your card.

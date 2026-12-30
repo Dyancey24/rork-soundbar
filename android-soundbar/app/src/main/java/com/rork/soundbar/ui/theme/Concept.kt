@@ -620,10 +620,11 @@ enum class Concept(val id: String) {
     val signatureTag: String get() = "In your signature"
     val signatureTitle: String get() = if (this == BAR) "Your signature pour" else "Your signature dish"
     val signaturePlayLabel: String get() = if (this == BAR) "Pour it" else "Serve it"
-    val signaturePassingOn: String
-        get() = "Shared with people you pass · ${if (this == BAR) "Passing drinks" else "Passing plates"} is on"
-    val signaturePassingOff: String
-        get() = "Turn on ${if (this == BAR) "Passing drinks" else "Passing plates"} in Settings to share it"
+    val signatureShareAnonymous: String get() = "Share anonymously with people nearby"
+    val signatureShareAnonymousHint: String get() = "No name or mark goes with it."
+    val signatureShareNamed: String get() = "Share with people nearby"
+    val signatureShareNamedHint: String
+        get() = "Your name and mark go with it. Turn on Anonymous passes on your profile to hide them."
     val setSignatureLabel: String
         get() = "Favor this in your signature"
     val clearSignatureLabel: String
@@ -673,7 +674,7 @@ enum class Concept(val id: String) {
             "Listening nearby. Signed-in listeners pass their signature dish."
         }
     val sharingHint: String
-        get() = "Only the playlist and a random code travel, unless your profile is public."
+        get() = "Only the playlist and a random code travel. Your name and mark join it only if your profile is public and anonymous passes are off."
     val sharingUnavailable: String get() = "Nearby sharing isn't available on this device."
     val guestRemoveLabel: String
         get() = if (this == BAR) "Send it back" else "Clear the plate"

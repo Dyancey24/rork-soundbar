@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.rork.soundbar.data.Blend
 import com.rork.soundbar.data.GenreCatalog
 import com.rork.soundbar.data.SignatureCraft
+import com.rork.soundbar.ui.components.SharingSwitch
 import com.rork.soundbar.ui.components.GlassLayer
 import com.rork.soundbar.ui.components.MixingGlass
 import com.rork.soundbar.ui.components.RaisedButton
@@ -55,10 +56,10 @@ private fun genreShares(blend: Blend): List<Pair<String, Int>> =
 @Composable
 internal fun SignatureCard(
     blend: Blend,
-    isSharing: Boolean,
     isPlaying: Boolean,
     onPlay: () -> Unit,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    sharing: @Composable () -> Unit
 ) {
     val concept = LocalConcept.current
     Card(
@@ -87,13 +88,44 @@ internal fun SignatureCard(
                 }
             }
             GenreLegend(blend, Modifier.padding(top = 12.dp))
+            sharing()
+        }
+    }
+}
+
+/**
+ * The pass switch on the signature itself, open to every signed-in listener.
+ * [named] is true only for a public Access profile with anonymous passes off.
+ */
+@Composable
+internal fun SignatureSharing(
+    isSharing: Boolean,
+    isAvailable: Boolean,
+    named: Boolean,
+    onSetSharing: (Boolean) -> Unit
+) {
+    val concept = LocalConcept.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
-                text = if (isSharing) concept.signaturePassingOn else concept.signaturePassingOff,
+                text = if (named) concept.signatureShareNamed else concept.signatureShareAnonymous,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = when {
+                    !isAvailable -> concept.sharingUnavailable
+                    named -> concept.signatureShareNamedHint
+                    else -> concept.signatureShareAnonymousHint
+                },
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        SharingSwitch(checked = isSharing, onChecked = onSetSharing, enabled = isAvailable)
     }
 }
 
@@ -137,6 +169,10 @@ fun SignatureScreen(
     blend: Blend,
     builtFrom: List<String>,
     heard: Set<String>,
+    isSharing: Boolean,
+    isSharingAvailable: Boolean,
+    named: Boolean,
+    onSetSharing: (Boolean) -> Unit,
     playingIndex: Int?,
     onPlayTrack: (Int) -> Unit,
     onBack: () -> Unit,

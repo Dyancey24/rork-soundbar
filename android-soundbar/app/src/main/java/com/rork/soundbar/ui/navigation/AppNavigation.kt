@@ -529,6 +529,8 @@ private fun AppShell(
                     onUnlock = { navController.navigate("membership") },
                     signature = state.signatureBlend.takeIf { account != null },
                     isSharing = state.isSharing,
+                    isSharingAvailable = state.isSharingAvailable,
+                    onSetSharing = viewModel::setSharing,
                     isPlayingSignature = playback?.blendId == SignatureCraft.ID && playback.isPlaying,
                     onPlaySignature = {
                         if (playback?.blendId == SignatureCraft.ID) viewModel.togglePlayPause()
@@ -544,6 +546,11 @@ private fun AppShell(
                     SignatureScreen(
                         blend = blend,
                         builtFrom = state.signatureSources,
+                        isSharing = state.isSharing,
+                        isSharingAvailable = state.isSharingAvailable,
+                        named = state.membership.isAccess && state.profile.isPublic &&
+                            !state.profile.anonymousPass && state.profile.username.isNotBlank(),
+                        onSetSharing = viewModel::setSharing,
                         heard = state.listenedTracks + state.trackPlays.keys,
                         playingIndex = playback?.takeIf { it.blendId == blend.id && !it.isOutsideBlend }?.trackIndex,
                         onPlayTrack = { viewModel.playBlend(blend, it) },

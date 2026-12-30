@@ -73,6 +73,8 @@ fun ProfileScreen(
     onUnlock: () -> Unit,
     signature: Blend?,
     isSharing: Boolean,
+    isSharingAvailable: Boolean,
+    onSetSharing: (Boolean) -> Unit,
     isPlayingSignature: Boolean,
     onPlaySignature: () -> Unit,
     onOpenSignature: () -> Unit,
@@ -137,7 +139,10 @@ fun ProfileScreen(
 
             if (signature != null) {
                 item("signature") {
-                    SignatureCard(signature, isSharing, isPlayingSignature, onPlaySignature, onOpenSignature)
+                    val named = isAccess && isPublic && !anonymousPass && username.isNotBlank()
+                    SignatureCard(signature, isPlayingSignature, onPlaySignature, onOpenSignature) {
+                        SignatureSharing(isSharing, isSharingAvailable, named, onSetSharing)
+                    }
                 }
             }
 
