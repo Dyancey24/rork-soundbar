@@ -141,6 +141,8 @@ enum class Concept(val id: String) {
     val authDividerLabel: String get() = "or with email"
     val authEmailLabel: String get() = "Email"
     val authPasswordLabel: String get() = "Password"
+    val showPasswordLabel: String get() = "Show password"
+    val hidePasswordLabel: String get() = "Hide password"
     val authSignInButton: String get() = "Sign in"
     val authSignUpButton: String get() = "Create account"
     val authToggleSignUpLabel: String

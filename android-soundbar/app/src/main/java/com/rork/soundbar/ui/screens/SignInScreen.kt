@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.MarkEmailRead
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -238,6 +241,19 @@ private fun openInBrowser(context: android.content.Context, url: String) {
     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 }
 
+/** The eye at the end of a password field: shows the typed password plain, then hides it again. */
+@Composable
+private fun PasswordVisibilityIcon(shown: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    val concept = LocalConcept.current
+    IconButton(onClick = onToggle, enabled = enabled) {
+        Icon(
+            imageVector = if (shown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+            contentDescription = if (shown) concept.hidePasswordLabel else concept.showPasswordLabel,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 /**
  * The email door: address and password fields with a sign in / create account
  * toggle underneath the social doors.
@@ -253,6 +269,7 @@ private fun EmailDoor(
     val concept = LocalConcept.current
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var passwordShown by rememberSaveable { mutableStateOf(false) }
     var signUpMode by rememberSaveable { mutableStateOf(false) }
     var showEmailHint by rememberSaveable { mutableStateOf(false) }
     val canSubmit = enabled && email.contains('@') && password.length >= 6
@@ -273,8 +290,13 @@ private fun EmailDoor(
             label = { Text(text = concept.authPasswordLabel) },
             singleLine = true,
             enabled = enabled,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            visualTransformation = if (passwordShown) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (passwordShown) KeyboardType.Text else KeyboardType.Password
+            ),
+            trailingIcon = {
+                PasswordVisibilityIcon(passwordShown, enabled) { passwordShown = !passwordShown }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp)
@@ -467,7 +489,9 @@ private fun NewPasswordPanel(
 ) {
     val concept = LocalConcept.current
     var newPassword by rememberSaveable { mutableStateOf("") }
+    var newPasswordShown by rememberSaveable { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf("") }
+    var confirmShown by rememberSaveable { mutableStateOf(false) }
     var mismatch by rememberSaveable { mutableStateOf(false) }
     val canSave = !isSaving && newPassword.length >= 6 && confirm.isNotEmpty()
 
@@ -494,8 +518,13 @@ private fun NewPasswordPanel(
             label = { Text(text = concept.newPasswordLabel) },
             singleLine = true,
             enabled = !isSaving,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            visualTransformation = if (newPasswordShown) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (newPasswordShown) KeyboardType.Text else KeyboardType.Password
+            ),
+            trailingIcon = {
+                PasswordVisibilityIcon(newPasswordShown, !isSaving) { newPasswordShown = !newPasswordShown }
+            },
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
         )
         OutlinedTextField(
@@ -504,8 +533,13 @@ private fun NewPasswordPanel(
             label = { Text(text = concept.confirmPasswordLabel) },
             singleLine = true,
             enabled = !isSaving,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            visualTransformation = if (confirmShown) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (confirmShown) KeyboardType.Text else KeyboardType.Password
+            ),
+            trailingIcon = {
+                PasswordVisibilityIcon(confirmShown, !isSaving) { confirmShown = !confirmShown }
+            },
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
         )
         val shownError = error ?: if (mismatch) concept.resetPasswordsMismatch else null
