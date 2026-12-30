@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rork.soundbar.data.Avatar
+import com.rork.soundbar.data.Blend
 import com.rork.soundbar.data.Profile
 import com.rork.soundbar.ui.components.AvatarArt
 import com.rork.soundbar.ui.components.AvatarGlyphs
@@ -70,6 +71,11 @@ fun ProfileScreen(
     showGuestNote: Boolean = false,
     isAccess: Boolean,
     onUnlock: () -> Unit,
+    signature: Blend?,
+    isSharing: Boolean,
+    isPlayingSignature: Boolean,
+    onPlaySignature: () -> Unit,
+    onOpenSignature: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
@@ -126,6 +132,12 @@ fun ProfileScreen(
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
+                }
+            }
+
+            if (signature != null) {
+                item("signature") {
+                    SignatureCard(signature, isSharing, isPlayingSignature, onPlaySignature, onOpenSignature)
                 }
             }
 

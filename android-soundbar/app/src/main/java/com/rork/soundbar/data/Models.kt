@@ -147,6 +147,10 @@ data class ShelfState(
     val lastPlayed: Map<String, Long> = emptyMap(),
     val signatureId: String? = null,
     val signatureBlend: Blend? = null,
+    /** How many times each song has been played, by song key — feeds the signature. */
+    val trackPlays: Map<String, Int> = emptyMap(),
+    /** A random code so people you pass keep one card for you, not a new one each time. */
+    val shareId: String = "",
     val guestRecipes: List<GuestCard> = emptyList(),
     val sharingEnabled: Boolean = false,
     /** The streaming house play presses open; a StreamingPlatform id. */

@@ -34,7 +34,8 @@ import java.security.SecureRandom
 private data class SharedPour(
     val blend: Blend,
     val senderName: String? = null,
-    val senderAvatar: Avatar? = null
+    val senderAvatar: Avatar? = null,
+    val shareId: String? = null
 )
 
 /**
@@ -47,7 +48,7 @@ private data class SharedPour(
  */
 class GuestExchange(
     context: Context,
-    private val onGuestBlend: (Blend, String?, Avatar?) -> Unit,
+    private val onGuestBlend: (Blend, String?, Avatar?, String?) -> Unit,
     private val onStateChanged: (State) -> Unit
 ) {
 
@@ -62,6 +63,7 @@ class GuestExchange(
     private val localName = "guest-" + randomToken(4)
 
     private var signature: Blend? = null
+    private var shareId: String? = null
 
     /** The public identity riding the pass; null unless the reader opted in. */
     private var senderName: String? = null
@@ -80,7 +82,8 @@ class GuestExchange(
             .isGooglePlayServicesAvailable(appContext) == ConnectionResult.SUCCESS
 
     /** Starts advertising and listening. Reports UNAVAILABLE when the device can't. */
-    fun start(initial: Blend?) {
+    fun start(initial: Blend?, shareId: String?) {
+        this.shareId = shareId
         if (!isAvailable || missingPermissions(appContext).isNotEmpty()) {
             onStateChanged(State.UNAVAILABLE)
             return
@@ -97,7 +100,8 @@ class GuestExchange(
     }
 
     /** Swaps the playlist being shared and pushes it to every connected guest. */
-    fun updateSignature(blend: Blend?) {
+    fun updateSignature(blend: Blend?, shareId: String?) {
+        this.shareId = shareId
         signature = blend
         if (blend != null) connected.forEach { sendTo(it, blend) }
     }
@@ -130,7 +134,8 @@ class GuestExchange(
             val pour = SharedPour(
                 blend = blend,
                 senderName = senderName,
-                senderAvatar = senderAvatar
+                senderAvatar = senderAvatar,
+                shareId = shareId
             )
             val bytes = json.encodeToString(SharedPour.serializer(), pour).toByteArray(Charsets.UTF_8)
             connections.sendPayload(endpointId, Payload.fromBytes(bytes))
@@ -182,24 +187,19 @@ class GuestExchange(
             if (payload.type != Payload.Type.BYTES) return
             val bytes = payload.asBytes() ?: return
             val text = String(bytes, Charsets.UTF_8)
-            val received = try {
+            val pour = try {
                 // The current wire format: a pour with an optional sender.
-                val pour = json.decodeFromString(SharedPour.serializer(), text)
-                if (pour.blend.tracks.isEmpty()) {
-                    null
-                } else {
-                    Triple(pour.blend, pour.senderName, pour.senderAvatar)
-                }
+                json.decodeFromString(SharedPour.serializer(), text)
             } catch (e: Exception) {
                 try {
                     // An older pour: a bare playlist from an anonymous guest.
-                    val blend = json.decodeFromString(Blend.serializer(), text)
-                    if (blend.tracks.isEmpty()) null else Triple(blend, null, null)
+                    SharedPour(json.decodeFromString(Blend.serializer(), text))
                 } catch (e2: Exception) {
                     null
                 }
             }
-            received?.let { (blend, name, avatar) -> main.post { onGuestBlend(blend, name, avatar) } }
+            if (pour == null || pour.blend.tracks.isEmpty()) return
+            main.post { onGuestBlend(pour.blend, pour.senderName, pour.senderAvatar, pour.shareId) }
         }
 
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) = Unit

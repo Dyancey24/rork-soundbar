@@ -617,11 +617,17 @@ enum class Concept(val id: String) {
     }
 
     /** The user's starred default playlist, named per concept. */
-    val signatureTag: String get() = if (this == BAR) "House pour" else "House special"
+    val signatureTag: String get() = "In your signature"
+    val signatureTitle: String get() = if (this == BAR) "Your signature pour" else "Your signature dish"
+    val signaturePlayLabel: String get() = if (this == BAR) "Pour it" else "Serve it"
+    val signaturePassingOn: String
+        get() = "Shared with people you pass · ${if (this == BAR) "Passing drinks" else "Passing plates"} is on"
+    val signaturePassingOff: String
+        get() = "Turn on ${if (this == BAR) "Passing drinks" else "Passing plates"} in Settings to share it"
     val setSignatureLabel: String
-        get() = if (this == BAR) "Set as the house pour" else "Set as the house special"
+        get() = "Favor this in your signature"
     val clearSignatureLabel: String
-        get() = if (this == BAR) "No longer the house pour" else "No longer the house special"
+        get() = "Stop favoring it in your signature"
 
     /** Garnish vocabulary: the finishing touches offered after a pour. */
     val garnishTitle: String get() = "Add a garnish"
@@ -656,18 +662,18 @@ enum class Concept(val id: String) {
     val sharingTitle: String get() = if (this == BAR) "Passing drinks" else "Passing plates"
     val sharingLabel: String
         get() = if (this == BAR) {
-            "Share my house pour with guests nearby"
+            "Share my signature pour with people nearby"
         } else {
-            "Share my house special with guests nearby"
+            "Share my signature dish with people nearby"
         }
     val sharingActive: String
         get() = if (this == BAR) {
-            "Listening for guests nearby — your house pour is on the pass."
+            "Listening nearby. Signed-in listeners pass their signature pour."
         } else {
-            "Listening for guests nearby — your house special is on the pass."
+            "Listening nearby. Signed-in listeners pass their signature dish."
         }
     val sharingHint: String
-        get() = "Only the playlist travels. No names, no accounts, nothing about you."
+        get() = "Only the playlist and a random code travel, unless your profile is public."
     val sharingUnavailable: String get() = "Nearby sharing isn't available on this device."
     val guestRemoveLabel: String
         get() = if (this == BAR) "Send it back" else "Clear the plate"

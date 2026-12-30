@@ -45,6 +45,8 @@ fun mergeVisit(base: ShelfState, local: ShelfState, visit: GuestVisit, adopted: 
     return base.copy(
         blends = base.blends + added,
         playCounts = higher(base.playCounts, local.playCounts),
+        trackPlays = higher(base.trackPlays, local.trackPlays),
+        shareId = base.shareId.ifBlank { local.shareId },
         lastPlayed = latest(base.lastPlayed, local.lastPlayed),
         listenedSeconds = maxOf(base.listenedSeconds, local.listenedSeconds),
         mixDays = (base.mixDays + local.mixDays).distinct(),

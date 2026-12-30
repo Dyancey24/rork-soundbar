@@ -102,6 +102,8 @@ import com.rork.soundbar.ui.screens.DishScreen
 import com.rork.soundbar.ui.screens.LeaderboardScreen
 import com.rork.soundbar.ui.screens.MenuScreen
 import com.rork.soundbar.ui.screens.MembershipScreen
+import com.rork.soundbar.ui.screens.SignatureScreen
+import com.rork.soundbar.data.SignatureCraft
 import com.rork.soundbar.data.savedMixCount
 import com.rork.soundbar.data.COMMUNITY_MIX_LIMIT
 import com.rork.soundbar.ui.screens.formatTimeLeft
@@ -274,6 +276,7 @@ private fun AppShell(
                 "membership" -> "Membership"
                 "leaderboard" -> "Leaderboard"
                 "profile" -> "Profile"
+                "signature" -> "Signature"
                 DISH_ROUTE -> "Dish"
                 else -> "Soundbar"
             }
@@ -291,7 +294,7 @@ private fun AppShell(
     }
 
     fun openDish(blendId: String) {
-        navController.navigate("dish/$blendId")
+        navController.navigate(if (blendId == SignatureCraft.ID) "signature" else "dish/$blendId")
     }
 
     // Back from the browser without finishing the Spotify handshake? The
@@ -320,7 +323,7 @@ private fun AppShell(
                             isShaking = state.isShaking,
                             onShake = {
                                 viewModel.shake { blendId ->
-                                    navController.navigate("dish/$blendId")
+                                    navController.navigate(if (blendId == SignatureCraft.ID) "signature" else "dish/$blendId")
                                 }
                             }
                         )
@@ -442,7 +445,7 @@ private fun AppShell(
                     guests = state.guests,
                     notes = state.notes,
                     lastPlayed = state.lastPlayed,
-                    signatureId = state.signatureId ?: state.signatureBlend?.id,
+                    signatureId = state.signatureId,
                     playingBlendId = playback?.blendId,
                     isPlaying = playback?.isPlaying == true,
                     isSharing = state.isSharing,
@@ -524,8 +527,30 @@ private fun AppShell(
                     showGuestNote = account == null,
                     isAccess = state.membership.isAccess,
                     onUnlock = { navController.navigate("membership") },
+                    signature = state.signatureBlend.takeIf { account != null },
+                    isSharing = state.isSharing,
+                    isPlayingSignature = playback?.blendId == SignatureCraft.ID && playback.isPlaying,
+                    onPlaySignature = {
+                        if (playback?.blendId == SignatureCraft.ID) viewModel.togglePlayPause()
+                        else state.signatureBlend?.let { viewModel.playBlend(it) }
+                    },
+                    onOpenSignature = { navController.navigate("signature") },
                     contentPadding = padding
                 )
+            }
+            composable("signature") {
+                LaunchedEffect(Unit) { viewModel.refreshSignature() }
+                state.signatureBlend?.let { blend ->
+                    SignatureScreen(
+                        blend = blend,
+                        builtFrom = state.signatureSources,
+                        heard = state.listenedTracks + state.trackPlays.keys,
+                        playingIndex = playback?.takeIf { it.blendId == blend.id && !it.isOutsideBlend }?.trackIndex,
+                        onPlayTrack = { viewModel.playBlend(blend, it) },
+                        onBack = { navController.popBackStack() },
+                        contentPadding = padding
+                    )
+                }
             }
             composable("membership") {
                 LaunchedEffect(Unit) { viewModel.openMembership() }
@@ -555,7 +580,7 @@ private fun AppShell(
                         onAddTrack = viewModel::addPlayingTrack,
                         isPlaying = playback?.blendId == blend.id && playback.isPlaying && !playback.isOutsideBlend,
                         isSaved = isSaved,
-                        isSignature = blend.id == (state.signatureId ?: state.signatureBlend?.id),
+                        isSignature = blend.id == state.signatureId,
                         isGuest = blendId.startsWith("guest-"),
                         canRemove = blendId.startsWith("guest-") && !isSaved,
                         onRemove = {

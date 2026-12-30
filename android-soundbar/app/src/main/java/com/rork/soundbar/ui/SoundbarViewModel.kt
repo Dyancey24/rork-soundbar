@@ -108,6 +108,10 @@ data class SoundbarUiState(
     val lastPlayed: Map<String, Long> = emptyMap(),
     val signatureId: String? = null,
     val signatureBlend: Blend? = null,
+    /** Names of the most played mixes behind the signature. */
+    val signatureSources: List<String> = emptyList(),
+    val trackPlays: Map<String, Int> = emptyMap(),
+    val shareId: String = "",
     val listenedSeconds: Long = 0L,
     val servedBlends: List<Blend> = emptyList(),
     val guests: List<GuestCard> = emptyList(),
@@ -255,6 +259,10 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(mix = listOf(Ingredient("dreampop", 1), Ingredient("soul", 2)))
         }
+        if (_uiState.value.shareId.isBlank()) {
+            _uiState.update { it.copy(shareId = java.util.UUID.randomUUID().toString()) }
+            persist()
+        }
         refreshSignature()
         startSignature()
         if (sharingEnabled) setSharing(true)
@@ -271,12 +279,14 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                         lastId = signed.user.id
                         launch { Membership.signIn(signed.user.id) }
                         syncNow()
+                        withContext(Dispatchers.Main) { shareSignature() }
                     }
                 } else {
                     if (wasSignedIn) {
                         wasSignedIn = false
                         lastId = null
                         endMemberSession()
+                        withContext(Dispatchers.Main) { shareSignature() }
                     }
                     if (signed is AuthState.EmailConfirmationPending) {
                         holdsVisit = true
@@ -355,6 +365,8 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 lastPlayed = stored.lastPlayed,
                 signatureId = stored.signatureId,
                 signatureBlend = stored.signatureBlend,
+                trackPlays = stored.trackPlays,
+                shareId = stored.shareId.ifBlank { it.shareId },
                 guests = stored.guestRecipes,
                 selectedPlatform = StreamingPlatform.fromId(stored.platform),
                 isExplicitFiltered = stored.isExplicitFiltered,
@@ -712,27 +724,50 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
      */
     private fun startSignature() {
         val state = _uiState.value
-        val blend = state.signatureId?.let { findBlend(it) } ?: state.signatureBlend ?: return
+        val blend = state.signatureBlend ?: return
         if (blend.tracks.isEmpty()) return
         _uiState.update { it.copy(playback = Playback(blend.id, 0, 0, true)) }
         startTicker()
     }
 
     /**
-     * Recrafts the taste-built signature from the shelf and play history. A
-     * manually starred blend always wins; unstar it and the house pour returns.
+     * Recrafts the signature from the listening history. While it is the thing
+     * pouring, songs are only added at the end so the needle never jumps.
      */
-    private fun refreshSignature() {
+    fun refreshSignature() {
         val state = _uiState.value
-        val crafted = if (state.signatureId == null) {
-            SignatureCraft.craft(state.shelf, state.playCounts, state.concept)
-        } else {
-            null
+        val ids = state.shelf.map { it.id } + state.playCounts.keys + listOfNotNull(state.signatureId)
+        val mixes = ids.distinct().filter { it != SignatureCraft.ID }.mapNotNull { findBlendIn(state, it) }
+        val crafted = SignatureCraft.craft(
+            mixes = mixes,
+            playCounts = state.playCounts,
+            trackPlays = state.trackPlays,
+            heard = state.listenedTracks,
+            genreSongs = state.genreSongs,
+            starredId = state.signatureId,
+            cleanOnly = state.isExplicitFiltered,
+            seed = state.shareId,
+            concept = state.concept
+        )
+        var blend = crafted?.blend
+        val current = state.signatureBlend
+        if (blend != null && current != null && state.playback?.blendId == SignatureCraft.ID) {
+            val have = current.tracks.map(::songKey).toSet()
+            val added = blend.tracks.filter { songKey(it) !in have }
+                .take((SignatureCraft.MAX_SONGS - current.tracks.size).coerceAtLeast(0))
+            blend = blend.copy(tracks = current.tracks + added)
         }
-        if (crafted == state.signatureBlend) return
-        _uiState.update { it.copy(signatureBlend = crafted) }
-        persist()
-        exchange?.updateSignature(currentSignature())
+        val sources = crafted?.builtFrom.orEmpty()
+        if (blend == current && sources == state.signatureSources) return
+        _uiState.update { it.copy(signatureBlend = blend, signatureSources = sources) }
+        if (blend != current) {
+            persist()
+            shareSignature()
+        }
+    }
+
+    private fun shareSignature() {
+        exchange?.updateSignature(currentSignature(), _uiState.value.shareId)
     }
 
     /** First launch stocks the shelf so the cabinet never opens empty. */
@@ -872,6 +907,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         if (_uiState.value.isExplicitFiltered == enabled) return
         _uiState.update { it.copy(isExplicitFiltered = enabled) }
         persist()
+        refreshSignature()
     }
 
     /** Dims the kitchen into its soft evening light, or brightens it back. */
@@ -888,6 +924,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     fun findBlend(id: String): Blend? = findBlendIn(_uiState.value, id)
 
     private fun findBlendIn(state: SoundbarUiState, id: String): Blend? {
+        if (id == SignatureCraft.ID) return state.signatureBlend
         val stored = state.servedBlends.firstOrNull { it.id == id }
             ?: state.shelf.firstOrNull { it.id == id }
             ?: state.guests.firstOrNull { it.blend.id == id }?.blend
@@ -1018,7 +1055,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
             )
         }
         persist()
-        exchange?.updateSignature(currentSignature())
+        refreshSignature()
     }
 
     fun openMembership() {
@@ -1044,7 +1081,6 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         }
         persist()
         refreshSignature()
-        exchange?.updateSignature(currentSignature())
     }
 
     /**
@@ -1090,10 +1126,10 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
 
     // region guests
 
-    /** The signature playlist that travels over the air — the manual star, or the crafted one. */
+    /** Only signed-in listeners pass their signature; guests just collect. */
     private fun currentSignature(): Blend? {
-        val state = _uiState.value
-        return state.signatureId?.let { findBlend(it) } ?: state.signatureBlend
+        if (auth.state.value !is AuthState.SignedIn) return null
+        return _uiState.value.signatureBlend
     }
 
     /**
@@ -1110,7 +1146,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 onStateChanged = ::onExchangeState
             ).also { exchange = it }
             client.setSender(publicSenderName(), publicSenderAvatar())
-            client.start(currentSignature())
+            client.start(currentSignature(), _uiState.value.shareId)
         } else {
             exchange?.stop()
         }
@@ -1150,21 +1186,21 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** Files a recipe that drifted in from a guest; duplicates are ignored. */
-    private fun addGuestBlend(blend: Blend, senderName: String?, senderAvatar: Avatar?) {
+    private fun addGuestBlend(blend: Blend, senderName: String?, senderAvatar: Avatar?, shareId: String?) {
         val card = GuestCard(
-            blend = blend.copy(id = "guest-${blend.id}"),
+            // One card per person: a later pass replaces what they sent before.
+            blend = blend.copy(id = "guest-${blend.id}" + shareId?.let { "-$it" }.orEmpty()),
             receivedAtMillis = System.currentTimeMillis(),
             senderName = senderName?.takeIf { it.isNotBlank() },
             senderAvatar = senderAvatar
         )
         _uiState.update { state ->
-            if (state.guests.any { it.blend.id == card.blend.id } ||
-                state.shelf.any { it.id == card.blend.id }
-            ) {
-                // Already collected, or already adopted onto the shelf.
+            if (state.shelf.any { it.id == card.blend.id }) {
+                // Already adopted onto the shelf: the saved copy stays as it is.
                 state
             } else {
-                state.copy(guests = (state.guests + card).takeLast(MAX_GUESTS))
+                val others = state.guests.filterNot { it.blend.id == card.blend.id }
+                state.copy(guests = (others + card).takeLast(MAX_GUESTS))
             }
         }
         persist()
@@ -1175,6 +1211,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     // region playback
 
     fun playBlend(requested: Blend, trackIndex: Int = 0) {
+        if (requested.id == SignatureCraft.ID) refreshSignature()
         val blend = findBlend(requested.id) ?: requested
         if (blend.tracks.isEmpty()) return
         val startIndex = cleanStartIndex(blend, trackIndex)
@@ -1182,7 +1219,8 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
             state.copy(
                 playback = Playback(blend.id, startIndex.coerceIn(0, blend.tracks.lastIndex), 0, true),
                 playCounts = state.playCounts + (blend.id to (state.playCounts[blend.id] ?: 0) + 1),
-                servedBlends = if (state.servedBlends.any { it.id == blend.id } ||
+                servedBlends = if (blend.id == SignatureCraft.ID ||
+                    state.servedBlends.any { it.id == blend.id } ||
                     BlendBar.findHouseBlend(blend.id, state.concept) != null ||
                     state.shelf.any { it.id == blend.id } ||
                     state.guests.any { it.blend.id == blend.id }
@@ -1513,6 +1551,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                         )
                     }
                 }
+                countPlay(playback.blendId, playback.trackIndex, blend, position)
                 creditListening(playback.blendId, playback.trackIndex, blend, position)
                 if (position % 30 == 0) {
                     persist()
@@ -1520,6 +1559,25 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+    }
+
+    /** The song already counted this time through, so one play counts once. */
+    private var countedPlay: String? = null
+
+    /** Tallies a play once a song passes the credit line, repeats included. */
+    private fun countPlay(blendId: String, trackIndex: Int, blend: Blend, position: Int) {
+        val track = blend.tracks.getOrNull(trackIndex) ?: return
+        val play = "$blendId#$trackIndex"
+        if (position < minOf(Rewards.SONG_CREDIT_SECONDS, track.seconds)) {
+            if (countedPlay == play) countedPlay = null
+            return
+        }
+        if (countedPlay == play) return
+        countedPlay = play
+        val key = songKey(track)
+        _uiState.update { it.copy(trackPlays = it.trackPlays + (key to (it.trackPlays[key] ?: 0) + 1)) }
+        persist()
+        refreshSignature()
     }
 
     /**
@@ -1598,8 +1656,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** The song's credit key: title and artist, spelled the same wherever it pours. */
-    private fun songKey(track: Track): String =
-        "${track.title.trim().lowercase()}|${track.artist.trim().lowercase()}"
+    private fun songKey(track: Track): String = SignatureCraft.songKey(track)
 
     // endregion
 
@@ -1668,6 +1725,8 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
             lastPlayed = state.lastPlayed,
             signatureId = state.signatureId,
             signatureBlend = state.signatureBlend,
+            trackPlays = base?.trackPlays ?: state.trackPlays,
+            shareId = state.shareId,
             guestRecipes = state.guests,
             sharingEnabled = base?.sharingEnabled ?: sharingEnabled,
             platform = base?.platform ?: state.selectedPlatform.id,
