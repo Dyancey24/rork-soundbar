@@ -63,6 +63,12 @@ class SpotifyRemote private constructor(context: Context) {
     private val _live = MutableStateFlow<LiveTrack?>(null)
     val live: StateFlow<LiveTrack?> = _live.asStateFlow()
 
+    /** True while Spotify's player state is subscribed and reporting — even
+     *  an idle player with no track loaded reports, and that truth (nothing
+     *  playing) is worth more than the house's optimistic clock. */
+    private val _watching = MutableStateFlow(false)
+    val watching: StateFlow<Boolean> = _watching.asStateFlow()
+
     @Volatile
     private var remote: SpotifyAppRemote? = null
     private val connecting = AtomicBoolean(false)
@@ -124,6 +130,7 @@ class SpotifyRemote private constructor(context: Context) {
                     Log.w(TAG, "App Remote connection failed: ${error.message}")
                     connecting.set(false)
                     remote = null
+                    _watching.value = false
                     synchronized(waiting) { waiting.clear() }
                     flush(failing)
                 }
@@ -157,6 +164,7 @@ class SpotifyRemote private constructor(context: Context) {
         try {
             appRemote.playerApi.subscribeToPlayerState().apply {
                 setEventCallback { state ->
+                    _watching.value = true
                     val live = try {
                         state?.toLive()
                     } catch (e: Exception) {
@@ -169,6 +177,7 @@ class SpotifyRemote private constructor(context: Context) {
                 setErrorCallback { error ->
                     Log.w(TAG, "Player watch ended: ${error?.message}")
                     remote = null
+                    _watching.value = false
                     _live.value = null
                     heartbeat?.cancel()
                 }

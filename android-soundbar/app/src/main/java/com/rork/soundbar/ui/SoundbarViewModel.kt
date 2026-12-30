@@ -118,6 +118,8 @@ data class SoundbarUiState(
     val isSharing: Boolean = false,
     val isSharingAvailable: Boolean = true,
     val playback: Playback? = null,
+    /** Spotify's player is being watched, so its word outranks the house clock. */
+    val isPlayerWatched: Boolean = false,
     /** Songs added from Spotify, by blend id. */
     val addedTracks: Map<String, List<Track>> = emptyMap(),
     val isShaking: Boolean = false,
@@ -341,6 +343,11 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         // Spotify's real player is the truth about what is playing.
         viewModelScope.launch {
             spotifyRemote.live.collect { applyLive(it) }
+        }
+        viewModelScope.launch {
+            spotifyRemote.watching.collect { watched ->
+                _uiState.update { it.copy(isPlayerWatched = watched) }
+            }
         }
 
         // A house that opens already connected gets its conductor warmed up
@@ -941,28 +948,35 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
 
     /** Moves the house to whatever Spotify says it is playing. */
     private fun applyLive(live: LiveTrack?) {
-        val state = _uiState.value
-        val playback = state.playback
-        val blend = playback?.let { findBlendIn(state, it.blendId) }
-        if (live == null || playback == null || blend == null) {
+        if (live == null) {
             _liveNow.value = null
             return
         }
-        val poured = if (pouredBlendId == blend.id) pouredUris else emptyMap()
-        val match = TrackMatch.indexOf(blend, live, poured, playback.trackIndex)
-        if (System.currentTimeMillis() < settleUntil) {
-            if (match == null || (poured.isNotEmpty() && live.uri !in poured)) return
-            settleUntil = 0L
+        val state = _uiState.value
+        val playback = state.playback
+        val blend = playback?.let { findBlendIn(state, it.blendId) }
+        if (playback != null && blend != null) {
+            val poured = if (pouredBlendId == blend.id) pouredUris else emptyMap()
+            val match = TrackMatch.indexOf(blend, live, poured, playback.trackIndex)
+            if (System.currentTimeMillis() < settleUntil) {
+                if (match == null || (poured.isNotEmpty() && live.uri !in poured)) return
+                settleUntil = 0L
+            }
+            // The report is accepted: record it, then move the house to it.
+            _liveNow.value = live
+            val next = playback.copy(
+                trackIndex = match ?: playback.trackIndex,
+                positionSeconds = (live.positionNowMs() / 1000).toInt(),
+                isPlaying = live.isPlaying,
+                isOutsideBlend = match == null
+            )
+            if (next != playback) _uiState.update { it.copy(playback = next) }
+            if (next.isPlaying && tickerJob?.isActive != true) startTicker()
+            return
         }
+        // No house session behind this song: the chosen player's report
+        // stands on its own, and the bar shows what Spotify is pouring.
         _liveNow.value = live
-        val next = playback.copy(
-            trackIndex = match ?: playback.trackIndex,
-            positionSeconds = (live.positionNowMs() / 1000).toInt(),
-            isPlaying = live.isPlaying,
-            isOutsideBlend = match == null
-        )
-        if (next != playback) _uiState.update { it.copy(playback = next) }
-        if (next.isPlaying && tickerJob?.isActive != true) startTicker()
     }
 
     /** Holds off stale reports, then reads Spotify again once the wait is over. */
@@ -1253,7 +1267,15 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun togglePlayPause() {
-        val playback = _uiState.value.playback ?: return
+        val playback = _uiState.value.playback
+        if (playback == null) {
+            // Spotify is pouring on its own — the bar's button still conducts it.
+            val live = _liveNow.value
+            if (live != null && spotifyRemote.isConnected) {
+                if (live.isPlaying) spotifyRemote.pause() else spotifyRemote.resume()
+            }
+            return
+        }
         val resume = !playback.isPlaying
         _uiState.update { it.copy(playback = playback.copy(isPlaying = resume)) }
         if (resume) startTicker() else tickerJob?.cancel()
@@ -1268,6 +1290,10 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun skipToNext() {
+        if (_uiState.value.playback == null) {
+            if (_liveNow.value != null && spotifyRemote.isConnected) spotifyRemote.skipNext()
+            return
+        }
         val playback = _uiState.value.playback ?: return
         // While Spotify is reporting, it decides what comes next.
         if (spotifyRemote.isConnected && _liveNow.value != null) {
@@ -1282,6 +1308,10 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun skipToPrevious() {
+        if (_uiState.value.playback == null) {
+            if (_liveNow.value != null && spotifyRemote.isConnected) spotifyRemote.skipPrevious()
+            return
+        }
         val playback = _uiState.value.playback ?: return
         if (spotifyRemote.isConnected && _liveNow.value != null) {
             spotifyRemote.skipPrevious()

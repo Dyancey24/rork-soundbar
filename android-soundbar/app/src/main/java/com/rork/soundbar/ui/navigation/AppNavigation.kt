@@ -82,6 +82,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.rork.soundbar.data.Track
+import com.rork.soundbar.data.Blend
 import com.rork.soundbar.data.AuthManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -248,6 +250,39 @@ private fun AppShell(
     // The real song Spotify's own player is pouring on this phone, when it
     // belongs to the blend in play — the bar wears its title and cover.
     val liveNow by viewModel.liveNow.collectAsStateWithLifecycle()
+    // The bar belongs to the chosen player: while Spotify is reporting, its
+    // song, its play state and its progress are the truth — even for a song
+    // this session never asked for. When the player is watched and silent,
+    // or paused, nothing is playing and the bar steps away until it is.
+    // Only with no report at all does the house's own pour carry the bar.
+    val livePlaying = liveNow?.takeIf { it.title.isNotBlank() }
+    val shownTrack = playingTrack ?: livePlaying?.let { live ->
+        Track(
+            title = live.title,
+            artist = live.artist,
+            seconds = (live.durationMs / 1000).toInt().coerceAtLeast(1),
+            genreId = playingBlend?.baseGenreId ?: "jazz",
+            spotifyUri = live.uri
+        )
+    }
+    val shownBlend = playingBlend ?: livePlaying?.let { live ->
+        Blend(
+            id = "spotify-live",
+            name = state.selectedPlatform.displayName,
+            tagline = "",
+            baseGenreId = shownTrack?.genreId ?: "jazz",
+            ingredients = emptyList(),
+            imageUrl = "",
+            tracks = listOfNotNull(shownTrack)
+        )
+    }
+    val playerActivelyPlaying = when {
+        livePlaying != null -> livePlaying.isPlaying
+        state.isPlayerWatched -> false
+        else -> playback?.isPlaying == true
+    }
+    val showNowPouring = playerActivelyPlaying && shownBlend != null && shownTrack != null
+
     // Only a real song Spotify plays from outside the blend can be added.
     val addable = liveNow?.takeIf {
         playback?.isOutsideBlend == true && it.uri?.startsWith("spotify:track:") == true
@@ -328,16 +363,16 @@ private fun AppShell(
                             }
                         )
                     } else {
-                        NowPouringBarHost(visible = playingBlend != null && playingTrack != null && playback != null) {
-                            if (playingBlend != null && playingTrack != null && playback != null) {
+                        NowPouringBarHost(visible = showNowPouring) {
+                            if (showNowPouring && shownBlend != null && shownTrack != null) {
                                 NowPouringBar(
-                                    blend = playingBlend,
-                                    track = playingTrack,
+                                    blend = shownBlend,
+                                    track = shownTrack,
                                     platformName = state.selectedPlatform.displayName,
-                                    isPlaying = playback.isPlaying,
-                                    progress = playback.positionSeconds.toFloat() /
-                                        playingTrack.seconds.coerceAtLeast(1).toFloat(),
-                                    onOpen = { openDish(playingBlend.id) },
+                                    isPlaying = livePlaying?.isPlaying ?: (playback?.isPlaying == true),
+                                    progress = ((playback?.positionSeconds ?: 0).toFloat() /
+                                        shownTrack.seconds.coerceAtLeast(1).toFloat()),
+                                    onOpen = { playingBlend?.let { openDish(it.id) } },
                                     onTogglePlay = viewModel::togglePlayPause,
                                     onSkip = viewModel::skipToNext,
                                     live = liveNow,
