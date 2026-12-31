@@ -69,8 +69,8 @@ import com.rork.soundbar.data.Ingredient
 import com.rork.soundbar.ui.components.BaseSpiritChip
 import com.rork.soundbar.ui.components.ConceptToggle
 import com.rork.soundbar.ui.components.Eyebrow
-import com.rork.soundbar.ui.components.GlassLayer
-import com.rork.soundbar.ui.components.MixingGlass
+import com.rork.soundbar.ui.components.LiquidVessel
+import com.rork.soundbar.ui.components.VesselLayer
 import com.rork.soundbar.ui.theme.Concept
 import com.rork.soundbar.ui.theme.LocalConcept
 
@@ -271,8 +271,8 @@ private fun RecipeGlassCard(
 ) {
     val concept = LocalConcept.current
     val accent = MaterialTheme.colorScheme.primary
-    val layers = listOf(GlassLayer(base.liquid, 4)) +
-        mix.map { GlassLayer(GenreCatalog.find(it.genreId).liquid, it.parts) }
+    val layers = listOf(VesselLayer(base.id, base.liquid, 4)) +
+        mix.map { VesselLayer(it.genreId, GenreCatalog.find(it.genreId).liquid, it.parts) }
 
     val shake = rememberInfiniteTransition(label = "shake")
     val wobble by shake.animateFloat(
@@ -296,15 +296,30 @@ private fun RecipeGlassCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 18.dp, top = 18.dp, bottom = 18.dp, end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column {
+            LiquidVessel(
+                layers = layers,
+                bowl = concept == Concept.KITCHEN,
+                isShaking = isShaking,
+                accent = accent,
+                glass = MaterialTheme.colorScheme.onSurface,
+                description = concept.vesselDescription,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(290.dp)
+                    .padding(top = 8.dp)
+                    .rotate(if (isShaking) wobble else 0f)
+            )
+            Text(
+                text = concept.vesselHint,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 RecipeLine(
                     title = base.name,
@@ -340,16 +355,6 @@ private fun RecipeGlassCard(
                     )
                 }
             }
-            MixingGlass(
-                layers = layers,
-                bowl = concept == Concept.KITCHEN,
-                accent = accent,
-                accentSoft = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier
-                    .width(148.dp)
-                    .height(220.dp)
-                    .rotate(if (isShaking) wobble else 0f)
-            )
         }
     }
 }

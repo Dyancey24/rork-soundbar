@@ -142,6 +142,10 @@ enum class Concept(val id: String) {
     val authEmailLabel: String get() = "Email"
     val authPasswordLabel: String get() = "Password"
     val showPasswordLabel: String get() = "Show password"
+    val vesselHint: String
+        get() = if (this == KITCHEN) "Drag to spin the bowl · tilt to slosh" else "Drag to spin the glass · tilt to slosh"
+    val vesselDescription: String
+        get() = if (this == KITCHEN) "3D mixing bowl showing your recipe" else "3D glass showing your mix"
     val hidePasswordLabel: String get() = "Hide password"
     val authSignInButton: String get() = "Sign in"
     val authSignUpButton: String get() = "Create account"
