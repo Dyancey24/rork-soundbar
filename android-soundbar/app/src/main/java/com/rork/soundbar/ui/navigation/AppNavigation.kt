@@ -115,6 +115,8 @@ import com.rork.soundbar.ui.screens.ProfileScreen
 import com.rork.soundbar.ui.screens.ShelfScreen
 import com.rork.soundbar.ui.screens.SignInScreen
 import com.rork.soundbar.ui.theme.AppTheme
+import com.rork.soundbar.ui.components.Lights
+import com.rork.soundbar.ui.components.LocalLights
 import com.rork.soundbar.ui.theme.Concept
 import com.rork.soundbar.ui.theme.LocalConcept
 
@@ -159,8 +161,9 @@ fun AppNavigation() {
     // The bar serves after dark with light status icons; the kitchen flips
     // them — and its soft evening service dims the icons again.
     val activity = LocalContext.current as? ComponentActivity
-    LaunchedEffect(concept, state.isKitchenDark) {
-        val darkIcons = concept == Concept.KITCHEN && !state.isKitchenDark
+    val lightsOn = if (concept == Concept.KITCHEN) !state.isKitchenDark else state.isBarBright
+    LaunchedEffect(lightsOn) {
+        val darkIcons = lightsOn
         activity?.enableEdgeToEdge(
             statusBarStyle = if (darkIcons) {
                 SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -175,8 +178,11 @@ fun AppNavigation() {
         )
     }
 
-    AppTheme(concept = concept, isKitchenDark = state.isKitchenDark) {
-        CompositionLocalProvider(LocalConcept provides concept) {
+    AppTheme(concept = concept, isKitchenDark = state.isKitchenDark, isBarBright = state.isBarBright) {
+        CompositionLocalProvider(
+            LocalConcept provides concept,
+            LocalLights provides Lights(lightsOn, viewModel::setLights)
+        ) {
             // The house serves every guest right away — signing in is an
             // invitation from the menu, not a door at the entrance.
             AppShell(
@@ -517,8 +523,6 @@ private fun AppShell(
                     onToggleConcept = viewModel::toggleConcept,
                     isExplicitFiltered = state.isExplicitFiltered,
                     onSetExplicitFilter = viewModel::setExplicitFiltered,
-                    isKitchenDark = state.isKitchenDark,
-                    onSetKitchenDark = viewModel::setKitchenDark,
                     isSharing = state.isSharing,
                     isSharingAvailable = state.isSharingAvailable,
                     onSetSharing = viewModel::setSharing,

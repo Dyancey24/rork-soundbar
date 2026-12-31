@@ -66,7 +66,7 @@ import com.rork.soundbar.data.GuestCard
 import com.rork.soundbar.data.RecipeArtist
 import com.rork.soundbar.ui.components.BlendArtwork
 import com.rork.soundbar.ui.components.AvatarArt
-import com.rork.soundbar.ui.components.ConceptToggle
+import com.rork.soundbar.ui.components.HeaderControls
 import com.rork.soundbar.ui.components.Eyebrow
 import com.rork.soundbar.ui.components.HairlineDivider
 import com.rork.soundbar.ui.components.IngredientTag
@@ -147,7 +147,7 @@ fun CookbookScreen(
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-                    ConceptToggle(concept = concept, onToggle = onToggleConcept)
+                    HeaderControls(concept = concept, onToggle = onToggleConcept)
                 }
             }
 

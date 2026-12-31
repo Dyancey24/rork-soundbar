@@ -67,7 +67,7 @@ import com.rork.soundbar.data.Genre
 import com.rork.soundbar.data.GenreCatalog
 import com.rork.soundbar.data.Ingredient
 import com.rork.soundbar.ui.components.BaseSpiritChip
-import com.rork.soundbar.ui.components.ConceptToggle
+import com.rork.soundbar.ui.components.HeaderControls
 import com.rork.soundbar.ui.components.Eyebrow
 import com.rork.soundbar.ui.components.LiquidVessel
 import com.rork.soundbar.ui.components.VesselLayer
@@ -152,7 +152,7 @@ fun MixScreen(
                         )
                         Eyebrow(concept.baseLabel, modifier = Modifier.padding(top = 10.dp))
                     }
-                    ConceptToggle(concept = concept, onToggle = onToggleConcept)
+                    HeaderControls(concept = concept, onToggle = onToggleConcept)
                 }
             }
 

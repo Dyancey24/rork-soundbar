@@ -74,6 +74,7 @@ import com.rork.soundbar.data.Rewards
 import com.rork.soundbar.data.StreamingPlatform
 import com.rork.soundbar.ui.components.AvatarArt
 import com.rork.soundbar.ui.components.ConceptToggle
+import com.rork.soundbar.ui.components.LightsSwitch
 import com.rork.soundbar.ui.components.HairlineDivider
 import com.rork.soundbar.ui.components.SectionTitle
 import com.rork.soundbar.ui.components.SharingSwitch
@@ -116,8 +117,6 @@ fun AccountScreen(
     onDisconnectSpotify: () -> Unit,
     isExplicitFiltered: Boolean,
     onSetExplicitFilter: (Boolean) -> Unit,
-    isKitchenDark: Boolean,
-    onSetKitchenDark: (Boolean) -> Unit,
     onOpenProfile: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     membership: MembershipState,
@@ -224,8 +223,6 @@ fun AccountScreen(
                     onDisconnectSpotify = onDisconnectSpotify,
                     isExplicitFiltered = isExplicitFiltered,
                     onSetExplicitFilter = onSetExplicitFilter,
-                    isKitchenDark = isKitchenDark,
-                    onSetKitchenDark = onSetKitchenDark,
                     selectedPlatform = selectedPlatform,
                     onSelectPlatform = onSelectPlatform,
                     onToggleConcept = onToggleConcept,
@@ -1139,8 +1136,6 @@ private fun SettingsCard(
     onDisconnectSpotify: () -> Unit,
     isExplicitFiltered: Boolean,
     onSetExplicitFilter: (Boolean) -> Unit,
-    isKitchenDark: Boolean,
-    onSetKitchenDark: (Boolean) -> Unit,
     selectedPlatform: StreamingPlatform,
     onSelectPlatform: (StreamingPlatform) -> Unit,
     onToggleConcept: () -> Unit,
@@ -1171,31 +1166,25 @@ private fun SettingsCard(
                 ConceptToggle(concept = concept, onToggle = onToggleConcept)
             }
             HairlineDivider()
-            if (concept == com.rork.soundbar.ui.theme.Concept.KITCHEN) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = concept.kitchenLightsLabel,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = concept.kitchenLightsHint,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Switch(
-                        checked = isKitchenDark,
-                        onCheckedChange = onSetKitchenDark,
-                        modifier = Modifier.padding(start = 12.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = concept.lightsLabel,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = concept.lightsHint,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
-                HairlineDivider()
+                LightsSwitch()
             }
+            HairlineDivider()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

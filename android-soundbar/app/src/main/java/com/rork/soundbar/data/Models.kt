@@ -159,6 +159,8 @@ data class ShelfState(
     val isExplicitFiltered: Boolean = false,
     /** The kitchen's soft evening lighting, when the bright morning is too loud. */
     val isKitchenDark: Boolean = false,
+    /** The bar with its blinds up; off is the usual evening room. */
+    val isBarBright: Boolean = false,
     /** Rewards ledger: points earned, songs heard, albums finished, genre badges minted. */
     val points: Long = 0L,
     val listenedTracks: Set<String> = emptySet(),

@@ -95,6 +95,35 @@ private val SoftKitchenColors = darkColorScheme(
     onError = Linen
 )
 
+/** The bar by daylight: blinds up on pale oak, walnut ink and burnished brass. */
+private val DaylightBarColors = lightColorScheme(
+    primary = Color(0xFF8F5A0C),
+    onPrimary = Color(0xFFFFF8EC),
+    primaryContainer = Color(0xFFF4D9A6),
+    onPrimaryContainer = Color(0xFF3A2608),
+    secondary = Color(0xFFA9431F),
+    onSecondary = Color(0xFFFFF8EC),
+    secondaryContainer = Color(0xFFEBDFCB),
+    onSecondaryContainer = Color(0xFF5A3A14),
+    tertiary = Color(0xFFB57A1F),
+    onTertiary = Color(0xFF261A06),
+    background = Color(0xFFF3ECDF),
+    onBackground = Color(0xFF2A1D14),
+    surface = Color(0xFFF3ECDF),
+    onSurface = Color(0xFF2A1D14),
+    surfaceVariant = Color(0xFFEBDFCB),
+    onSurfaceVariant = Color(0xFF6E5A4A),
+    surfaceContainer = Color(0xFFFCF7EE),
+    surfaceContainerHigh = Color(0xFFEDE2CF),
+    surfaceContainerHighest = Color(0xFFE6D8C0),
+    surfaceContainerLow = Color(0xFFF3ECDF),
+    surfaceContainerLowest = Color(0xFFFCF7EE),
+    outline = Color(0xFFB99A75),
+    outlineVariant = Color(0x338A5A3B),
+    error = Color(0xFFA9391F),
+    onError = Color(0xFFFFF8EC)
+)
+
 /**
  * One app, two moods — and the kitchen serves both shifts: the bright daylight
  * brasserie or its softer evening light. Pass the active [concept] (and, for
@@ -104,12 +133,14 @@ private val SoftKitchenColors = darkColorScheme(
 fun AppTheme(
     concept: Concept = Concept.BAR,
     isKitchenDark: Boolean = false,
+    isBarBright: Boolean = false,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
         colorScheme = when {
             concept == Concept.KITCHEN && isKitchenDark -> SoftKitchenColors
             concept == Concept.KITCHEN -> KitchenColors
+            isBarBright -> DaylightBarColors
             else -> SpeakeasyColors
         },
         typography = AppTypography,

@@ -40,7 +40,7 @@ import com.rork.soundbar.data.StreamingPlatform
 import com.rork.soundbar.ui.components.CleanFilterChip
 import com.rork.soundbar.ui.components.ClassicBlendRow
 import com.rork.soundbar.ui.components.CompactBlendCard
-import com.rork.soundbar.ui.components.ConceptToggle
+import com.rork.soundbar.ui.components.HeaderControls
 import com.rork.soundbar.ui.components.Eyebrow
 import com.rork.soundbar.ui.components.FeaturedBlendCard
 import com.rork.soundbar.ui.components.HairlineDivider
@@ -110,7 +110,7 @@ fun MenuScreen(
                         )
                     }
                     Spacer(modifier = Modifier.padding(start = 8.dp))
-                    ConceptToggle(concept = concept, onToggle = onToggleConcept)
+                    HeaderControls(concept = concept, onToggle = onToggleConcept)
                 }
             }
 

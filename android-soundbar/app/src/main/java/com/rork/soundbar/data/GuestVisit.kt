@@ -22,6 +22,7 @@ data class GuestVisit(
     val platform: String? = null,
     val isExplicitFiltered: Boolean? = null,
     val isKitchenDark: Boolean? = null,
+    val isBarBright: Boolean? = null,
     val sharingEnabled: Boolean? = null,
     val username: String? = null,
     val avatar: Avatar? = null,
@@ -67,6 +68,7 @@ fun mergeVisit(base: ShelfState, local: ShelfState, visit: GuestVisit, adopted: 
         platform = visit.platform ?: base.platform,
         isExplicitFiltered = visit.isExplicitFiltered ?: base.isExplicitFiltered,
         isKitchenDark = visit.isKitchenDark ?: base.isKitchenDark,
+        isBarBright = visit.isBarBright ?: base.isBarBright,
         sharingEnabled = visit.sharingEnabled ?: base.sharingEnabled,
         profile = profile.copy(
             username = profile.username.ifBlank { visit.username.orEmpty() },

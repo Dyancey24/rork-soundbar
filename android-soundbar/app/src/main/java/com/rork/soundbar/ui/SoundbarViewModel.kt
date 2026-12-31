@@ -137,6 +137,8 @@ data class SoundbarUiState(
     val hasExplicitContent: Boolean = false,
     /** The kitchen's soft evening lighting, when the bright morning is too loud. */
     val isKitchenDark: Boolean = false,
+    /** The bar with its blinds up; off is the usual evening room. */
+    val isBarBright: Boolean = false,
     val stats: TasteStats = TasteStats(0, 0, 0, 0),
     val isSyncing: Boolean = false,
     /** Rewards ledger: total points, badges with levels, and limited event badges. */
@@ -378,6 +380,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
                 selectedPlatform = StreamingPlatform.fromId(stored.platform),
                 isExplicitFiltered = stored.isExplicitFiltered,
                 isKitchenDark = stored.isKitchenDark,
+                isBarBright = stored.isBarBright,
                 points = stored.points,
                 listenedTracks = stored.listenedTracks,
                 completedAlbums = stored.completedAlbums,
@@ -493,6 +496,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
             platform = state.selectedPlatform.id.takeIf { it != base.platform },
             isExplicitFiltered = state.isExplicitFiltered.takeIf { it != base.isExplicitFiltered },
             isKitchenDark = state.isKitchenDark.takeIf { it != base.isKitchenDark },
+            isBarBright = state.isBarBright.takeIf { it != base.isBarBright },
             sharingEnabled = sharingEnabled.takeIf { it != base.sharingEnabled },
             username = state.profile.username.takeIf { it != base.profile.username },
             avatar = state.profile.avatar.takeIf { it != base.profile.avatar },
@@ -917,10 +921,11 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
         refreshSignature()
     }
 
-    /** Dims the kitchen into its soft evening light, or brightens it back. */
-    fun setKitchenDark(dark: Boolean) {
-        if (_uiState.value.isKitchenDark == dark) return
-        _uiState.update { it.copy(isKitchenDark = dark) }
+    /** The "Lights?" switch: daytime when on, evening when off, remembered per room. */
+    fun setLights(on: Boolean) {
+        _uiState.update {
+            if (it.concept == Concept.KITCHEN) it.copy(isKitchenDark = !on) else it.copy(isBarBright = on)
+        }
         persist()
     }
 
@@ -1762,6 +1767,7 @@ class SoundbarViewModel(application: Application) : AndroidViewModel(application
             platform = base?.platform ?: state.selectedPlatform.id,
             isExplicitFiltered = base?.isExplicitFiltered ?: state.isExplicitFiltered,
             isKitchenDark = base?.isKitchenDark ?: state.isKitchenDark,
+            isBarBright = base?.isBarBright ?: state.isBarBright,
             points = base?.points ?: state.points,
             listenedTracks = base?.listenedTracks ?: state.listenedTracks,
             completedAlbums = base?.completedAlbums ?: state.completedAlbums,

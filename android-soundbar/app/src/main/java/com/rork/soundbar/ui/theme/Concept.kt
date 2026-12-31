@@ -255,10 +255,14 @@ enum class Concept(val id: String) {
             "$count dishes tucked away behind the filter"
         }
 
-    /** The kitchen's soft option: a dim evening service instead of bright morning. */
-    val kitchenLightsLabel: String get() = "Soft kitchen lighting"
-    val kitchenLightsHint: String
-        get() = "Serve in the dim, soft-lit evening kitchen instead of the bright morning one."
+    val lightsQuestion: String get() = "Lights?"
+    val lightsLabel: String get() = "Lights?"
+    val lightsHint: String
+        get() = if (this == KITCHEN) {
+            "On for a bright morning kitchen, off for a soft evening service."
+        } else {
+            "On for the bar by daylight, off for after dark."
+        }
 
     /** Before the house crosses to the bar, a quick check at the door. */
     val barSwitchTitle: String

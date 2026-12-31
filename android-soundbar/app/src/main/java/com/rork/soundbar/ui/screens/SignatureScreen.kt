@@ -42,6 +42,8 @@ import com.rork.soundbar.data.GenreCatalog
 import com.rork.soundbar.data.SignatureCraft
 import com.rork.soundbar.ui.components.SharingSwitch
 import com.rork.soundbar.ui.components.GlassLayer
+import com.rork.soundbar.ui.components.LiquidVessel
+import com.rork.soundbar.ui.components.VesselLayer
 import com.rork.soundbar.ui.components.MixingGlass
 import com.rork.soundbar.ui.components.RaisedButton
 import com.rork.soundbar.ui.theme.Concept
@@ -198,7 +200,22 @@ fun SignatureScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        SignatureGlass(blend, Modifier.size(width = 140.dp, height = 170.dp))
+                        LiquidVessel(
+                            layers = genreShares(blend).map { (id, count) ->
+                                VesselLayer(id, GenreCatalog.find(id).liquid, count)
+                            },
+                            bowl = concept == Concept.KITCHEN,
+                            accent = MaterialTheme.colorScheme.primary,
+                            glass = MaterialTheme.colorScheme.onSurface,
+                            description = concept.vesselDescription,
+                            modifier = Modifier.fillMaxWidth().height(290.dp)
+                        )
+                        Text(
+                            concept.vesselHint,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 10.dp)
+                        )
                         Text(blend.name, fontFamily = DisplaySerif, fontSize = 32.sp, color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             "${blend.tracks.size} of ${SignatureCraft.MAX_SONGS} songs · grows as you listen",

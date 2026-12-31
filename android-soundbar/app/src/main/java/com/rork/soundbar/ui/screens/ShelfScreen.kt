@@ -82,7 +82,7 @@ import com.rork.soundbar.data.BlendBar
 import com.rork.soundbar.data.GenreCatalog
 import com.rork.soundbar.ui.TasteStats
 import com.rork.soundbar.ui.components.CleanFilterChip
-import com.rork.soundbar.ui.components.ConceptToggle
+import com.rork.soundbar.ui.components.HeaderControls
 import com.rork.soundbar.ui.components.IngredientTag
 import com.rork.soundbar.ui.components.SectionTitle
 import com.rork.soundbar.ui.theme.Concept
@@ -164,7 +164,7 @@ fun ShelfScreen(
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-                    ConceptToggle(concept = concept, onToggle = onToggleConcept)
+                    HeaderControls(concept = concept, onToggle = onToggleConcept)
                 }
             }
 
