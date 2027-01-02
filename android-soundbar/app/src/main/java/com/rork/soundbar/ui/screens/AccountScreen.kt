@@ -1,5 +1,9 @@
 package com.rork.soundbar.ui.screens
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.animation.AnimatedVisibility
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -96,12 +100,7 @@ fun AccountScreen(
     deletionScheduledAt: Long?,
     onRequestDeleteAccount: () -> Unit,
     onCancelDeleteAccount: () -> Unit,
-    points: Long,
-    genreBadges: Set<String>,
-    genreSongs: Map<String, Int>,
     eventBadges: Set<String>,
-    songsHeard: Int,
-    albumsCompleted: Int,
     profile: Profile,
     selectedPlatform: StreamingPlatform,
     onSelectPlatform: (StreamingPlatform) -> Unit,
@@ -118,7 +117,6 @@ fun AccountScreen(
     isExplicitFiltered: Boolean,
     onSetExplicitFilter: (Boolean) -> Unit,
     onOpenProfile: () -> Unit,
-    onOpenLeaderboard: () -> Unit,
     membership: MembershipState,
     mixCount: Int,
     onOpenMembership: () -> Unit,
@@ -193,26 +191,10 @@ fun AccountScreen(
                 ProfileCard(profile = profile, onOpen = onOpenProfile)
             }
 
-            if (signedIn) item("rewards") {
-                FlipRewardsCard(
-                    points = points,
-                    genreBadges = genreBadges,
-                    genreSongs = genreSongs,
-                    eventBadges = eventBadges,
-                    songsHeard = songsHeard,
-                    albumsCompleted = albumsCompleted,
-                    onOpenLeaderboard = onOpenLeaderboard
-                )
-            }
-
             if (signedIn && (eventBadges.contains(Rewards.FOUNDER_BADGE) || Rewards.isFounderWindowOpen())) {
                 item("founder") {
                     FounderCard(isEarned = eventBadges.contains(Rewards.FOUNDER_BADGE))
                 }
-            }
-
-            if (signedIn) item("settings-label") {
-                SectionTitle(concept.settingsTitle, modifier = Modifier.padding(top = 8.dp))
             }
 
             if (signedIn) item("settings") {
@@ -670,7 +652,7 @@ private fun ProfileCard(profile: Profile, onOpen: () -> Unit, modifier: Modifier
  * badges and the leaderboard patch on the back. A tap turns it over.
  */
 @Composable
-private fun FlipRewardsCard(
+internal fun FlipRewardsCard(
     points: Long,
     genreBadges: Set<String>,
     genreSongs: Map<String, Int>,
@@ -1145,16 +1127,43 @@ private fun SettingsCard(
     modifier: Modifier = Modifier
 ) {
     val concept = LocalConcept.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val chevron by animateFloatAsState(if (expanded) 180f else 0f, label = "settingsChevron")
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth()
     ) {
+        Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = if (expanded) "Collapse" else "Expand") { expanded = !expanded }
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                .padding(16.dp)
+        ) {
+            Text(
+                text = concept.settingsTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.graphicsLayer { rotationZ = chevron }
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            HairlineDivider()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = concept.themeSettingLabel,
@@ -1244,6 +1253,8 @@ private fun SettingsCard(
                     modifier = Modifier.padding(start = 12.dp)
                 )
             }
+        }
+        }
         }
     }
 }

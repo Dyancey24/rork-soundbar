@@ -99,6 +99,7 @@ import com.rork.soundbar.ui.components.NowPouringBar
 import com.rork.soundbar.ui.components.ShakeDetector
 import com.rork.soundbar.ui.components.NowPouringBarHost
 import com.rork.soundbar.ui.screens.AccountScreen
+import com.rork.soundbar.ui.screens.FlipRewardsCard
 import com.rork.soundbar.ui.screens.CookbookScreen
 import com.rork.soundbar.ui.screens.DishScreen
 import com.rork.soundbar.ui.screens.LeaderboardScreen
@@ -511,12 +512,7 @@ private fun AppShell(
                     deletionScheduledAt = account?.deletionScheduledAt,
                     onRequestDeleteAccount = onRequestDeletion,
                     onCancelDeleteAccount = onCancelDeletion,
-                    points = state.points,
-                    genreBadges = state.genreBadges,
-                    genreSongs = state.genreSongs,
                     eventBadges = state.eventBadges,
-                    songsHeard = state.listenedTracks.size,
-                    albumsCompleted = state.completedAlbums.size,
                     profile = state.profile,
                     selectedPlatform = state.selectedPlatform,
                     onSelectPlatform = viewModel::setPlatform,
@@ -533,7 +529,6 @@ private fun AppShell(
                     onConnectSpotify = viewModel::connectSpotify,
                     onDisconnectSpotify = viewModel::disconnectSpotify,
                     onOpenProfile = { navController.navigate("profile") },
-                    onOpenLeaderboard = { navController.navigate("leaderboard") },
                     membership = state.membership,
                     mixCount = savedMixCount(state.shelf),
                     onOpenMembership = { navController.navigate("membership") },
@@ -567,6 +562,19 @@ private fun AppShell(
                     isAccess = state.membership.isAccess,
                     onUnlock = { navController.navigate("membership") },
                     signature = state.signatureBlend.takeIf { account != null },
+                    rewards = if (account == null) null else {
+                        {
+                            FlipRewardsCard(
+                                points = state.points,
+                                genreBadges = state.genreBadges,
+                                genreSongs = state.genreSongs,
+                                eventBadges = state.eventBadges,
+                                songsHeard = state.listenedTracks.size,
+                                albumsCompleted = state.completedAlbums.size,
+                                onOpenLeaderboard = { navController.navigate("leaderboard") }
+                            )
+                        }
+                    },
                     isSharing = state.isSharing,
                     isSharingAvailable = state.isSharingAvailable,
                     onSetSharing = viewModel::setSharing,

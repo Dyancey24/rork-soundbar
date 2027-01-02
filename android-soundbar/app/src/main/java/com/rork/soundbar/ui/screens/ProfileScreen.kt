@@ -72,6 +72,7 @@ fun ProfileScreen(
     isAccess: Boolean,
     onUnlock: () -> Unit,
     signature: Blend?,
+    rewards: (@Composable () -> Unit)?,
     isSharing: Boolean,
     isSharingAvailable: Boolean,
     onSetSharing: (Boolean) -> Unit,
@@ -144,6 +145,10 @@ fun ProfileScreen(
                         SignatureSharing(isSharing, isSharingAvailable, named, onSetSharing)
                     }
                 }
+            }
+
+            if (rewards != null) {
+                item("rewards") { rewards() }
             }
 
             if (showGuestNote) {
