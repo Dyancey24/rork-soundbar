@@ -558,6 +558,11 @@ private fun AppShell(
                     onUpdate = viewModel::updateProfile,
                     onShuffleAlias = viewModel::regenerateAlias,
                     onBack = { navController.popBackStack() },
+                    memberSinceYear = state.membership.memberSinceYear,
+                    genreSongs = state.genreSongs,
+                    songsHeard = state.listenedTracks.size,
+                    platformName = state.selectedPlatform.name.lowercase().split('_')
+                        .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } },
                     showGuestNote = account == null,
                     isAccess = state.membership.isAccess,
                     onUnlock = { navController.navigate("membership") },

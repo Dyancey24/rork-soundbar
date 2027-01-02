@@ -534,6 +534,18 @@ enum class Concept(val id: String) {
         get() = if (this == BAR) "Waiting on their clink" else "Waiting on their taste"
 
     /** The profile: the reader's chosen name, mark, and the public opt-in. */
+    val passportTitle: String get() = if (this == BAR) "Bar Passport" else "Kitchen Passport"
+    val passportPages: List<String>
+        get() = listOf(
+            "Bearer",
+            "Your mark",
+            if (this == BAR) "Signature pour" else "Signature dish",
+            "Stamps",
+            "Privacy"
+        )
+    val passportNoPour: String
+        get() = if (this == BAR) "Listen a little and your signature pour appears here." else "Listen a little and your signature dish appears here."
+    val passportNoStamps: String get() = "Sign in to start collecting stamps."
     val profileTitle: String get() = "Your profile"
     val profileTagline: String
         get() = if (this == BAR) "How the house knows you." else "How the kitchen knows you."

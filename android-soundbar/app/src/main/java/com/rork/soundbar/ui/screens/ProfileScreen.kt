@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.ui.text.font.FontStyle
 import com.rork.soundbar.ui.components.RaisedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,6 +44,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rork.soundbar.data.Avatar
+import com.rork.soundbar.ui.components.PassportNote
+import com.rork.soundbar.ui.components.PassportField
+import com.rork.soundbar.ui.components.PassportDataPage
+import com.rork.soundbar.ui.components.PassportBook
+import com.rork.soundbar.data.GenreCatalog
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.rork.soundbar.data.Blend
 import com.rork.soundbar.data.Profile
 import com.rork.soundbar.ui.components.AvatarArt
@@ -73,6 +78,10 @@ fun ProfileScreen(
     onUnlock: () -> Unit,
     signature: Blend?,
     rewards: (@Composable () -> Unit)?,
+    memberSinceYear: Int?,
+    genreSongs: Map<String, Int>,
+    songsHeard: Int,
+    platformName: String,
     isSharing: Boolean,
     isSharingAvailable: Boolean,
     onSetSharing: (Boolean) -> Unit,
@@ -91,6 +100,7 @@ fun ProfileScreen(
     var avatar by remember { mutableStateOf(profile.avatar) }
     var isPublic by remember { mutableStateOf(profile.isPublic) }
     var anonymousPass by remember { mutableStateOf(profile.anonymousPass) }
+    var page by rememberSaveable { mutableStateOf(0) }
 
     fun apply(
         nextName: String = username,
@@ -138,108 +148,97 @@ fun ProfileScreen(
                 }
             }
 
-            if (signature != null) {
-                item("signature") {
-                    val named = isAccess && isPublic && !anonymousPass && username.isNotBlank()
-                    SignatureCard(signature, isPlayingSignature, onPlaySignature, onOpenSignature) {
-                        SignatureSharing(isSharing, isSharingAvailable, named, onSetSharing)
-                    }
-                }
-            }
-
-            if (rewards != null) {
-                item("rewards") { rewards() }
-            }
-
             if (showGuestNote) {
-                item("guest-session") {
-                    GuestSessionNotice()
-                }
+                item("guest-session") { GuestSessionNotice() }
             }
 
-            if (!isAccess) {
-                item("tier") {
-                    Text(
-                        text = concept.communityMember,
-                        fontStyle = FontStyle.Italic,
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
-            }
-
-            item("identity") {
-                IdentityCard(
-                    username = username,
-                    avatar = avatar,
-                    boardAlias = if (isAccess) profile.boardAlias else "",
-                    onNameChange = { value ->
-                        username = value
-                        apply(nextName = value)
-                    },
-                    onShuffle = onShuffleAlias
-                )
-            }
-
-            if (!isAccess) {
-                item("locked") { LockedProfileCard(onUnlock = onUnlock) }
-                if (profile.boardAlias.isNotBlank()) {
-                    item("alias") { AliasCard(profile.boardAlias, onShuffleAlias) }
-                }
-            } else {
-            item("marks") {
-                MarksCard(
-                    selected = avatar,
-                    onSelect = { picked ->
-                        // Tapping the chosen mark again puts it back down.
-                        avatar = if (picked == avatar) null else picked
-                        apply()
-                    }
-                )
-            }
-
-            item("public") {
-                PublicCard(
-                    isPublic = isPublic,
-                    hasIdentity = username.isNotBlank() || avatar != null,
-                    onToggle = { next ->
-                        isPublic = next
-                        apply(nextPublic = next)
-                        val message = if (next) {
-                            concept.profilePublicOnMessage
+            item("passport") {
+                PassportBook(pages = concept.passportPages, page = page, onPage = { page = it }) { index ->
+                    when (index) {
+                        0 -> {
+                            val topGenre = genreSongs.filterValues { it > 0 }.maxByOrNull { it.value }
+                                ?.let { GenreCatalog.find(it.key).name }
+                            PassportDataPage(
+                                avatar = avatar,
+                                name = username.ifBlank { profile.boardAlias },
+                                fields = listOfNotNull(
+                                    PassportField("Name", username.ifBlank { "Not yet signed" }),
+                                    profile.boardAlias.takeIf { it.isNotBlank() }?.let { PassportField(concept.boardAliasLine, it) },
+                                    PassportField("Standing", if (isAccess) "Access member" else "Community"),
+                                    memberSinceYear?.let { PassportField("Member since", it.toString()) }
+                                ),
+                                details = listOf(
+                                    PassportField("Signature pour", signature?.name ?: "Still brewing"),
+                                    PassportField("Top genre", topGenre ?: "None yet"),
+                                    PassportField("Listens on", platformName),
+                                    PassportField("Songs heard", songsHeard.toString())
+                                ),
+                                onPhotoClick = { page = 1 }
+                            )
+                        }
+                        1 -> {
+                            IdentityCard(
+                                username = username,
+                                avatar = avatar,
+                                boardAlias = if (isAccess) profile.boardAlias else "",
+                                onNameChange = { value ->
+                                    username = value
+                                    apply(nextName = value)
+                                },
+                                onShuffle = onShuffleAlias
+                            )
+                            if (isAccess) {
+                                MarksCard(
+                                    selected = avatar,
+                                    onSelect = { picked ->
+                                        // Tapping the chosen mark again puts it back down.
+                                        avatar = if (picked == avatar) null else picked
+                                        apply()
+                                    }
+                                )
+                            } else {
+                                LockedProfileCard(onUnlock = onUnlock)
+                                if (profile.boardAlias.isNotBlank()) AliasCard(profile.boardAlias, onShuffleAlias)
+                            }
+                        }
+                        2 -> if (signature != null) {
+                            val named = isAccess && isPublic && !anonymousPass && username.isNotBlank()
+                            SignatureCard(signature, isPlayingSignature, onPlaySignature, onOpenSignature) {
+                                SignatureSharing(isSharing, isSharingAvailable, named, onSetSharing)
+                            }
                         } else {
-                            concept.profilePublicOffMessage
+                            PassportNote(concept.passportNoPour)
                         }
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        3 -> if (rewards != null) rewards() else PassportNote(concept.passportNoStamps)
+                        else -> {
+                            if (isAccess) {
+                                PublicCard(
+                                    isPublic = isPublic,
+                                    hasIdentity = username.isNotBlank() || avatar != null,
+                                    onToggle = { next ->
+                                        isPublic = next
+                                        apply(nextPublic = next)
+                                        val message = if (next) concept.profilePublicOnMessage else concept.profilePublicOffMessage
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                                // The anonymous-pass escape hatch only exists once the profile is public.
+                                if (isPublic) {
+                                    PassCard(
+                                        anonymousPass = anonymousPass,
+                                        onToggle = { next ->
+                                            anonymousPass = next
+                                            apply(nextAnonymous = next)
+                                        }
+                                    )
+                                }
+                            } else {
+                                LockedProfileCard(onUnlock = onUnlock)
+                            }
+                            PassportNote(concept.profileFootnote)
+                        }
                     }
-                )
-            }
-
-            // The anonymous-pass escape hatch only exists once the profile is
-            // public — a private reader's passes are already anonymous.
-            if (isPublic) {
-                item("pass") {
-                    PassCard(
-                        anonymousPass = anonymousPass,
-                        onToggle = { next ->
-                            anonymousPass = next
-                            apply(nextAnonymous = next)
-                        }
-                    )
                 }
-            }
-
-            }
-
-            item("footnote") {
-                Text(
-                    text = concept.profileFootnote,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
             }
         }
     }
